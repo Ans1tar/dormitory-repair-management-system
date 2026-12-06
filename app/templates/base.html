@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}宿舍报修管理系统{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="{{ url_for('auth.index') }}">
+          <span class="brand-mark" aria-hidden="true">DR</span>
+          <span>宿舍报修管理系统</span>
+        </a>
+        {% if g.user %}
+          <div class="session-tools">
+            <span class="user-badge">{{ g.user['name'] }} · {{ role_label|default('账户') }}</span>
+            <form method="post" action="{{ url_for('auth.logout') }}">
+              <button class="button button-quiet" type="submit">退出</button>
+            </form>
+          </div>
+        {% endif %}
+      </header>
+      <main class="page-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack" aria-live="polite">
+              {% for category, message in messages %}
+                <div class="flash flash-{{ category }}">{{ message }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+      </main>
+      <footer class="footer">M1 用户权限模块 · 宿舍报修管理系统</footer>
+    </div>
+  </body>
+</html>

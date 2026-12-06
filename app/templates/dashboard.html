@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}工作台 · 宿舍报修管理系统{% endblock %}
+{% block content %}
+  <section class="dashboard-header">
+    <div>
+      <p class="eyebrow">WORKSPACE / {{ g.user['role'] }}</p>
+      <h1>{{ g.user['name'] }}，欢迎回来。</h1>
+      <p class="muted">当前登录身份：{{ role_label }}。后续模块将在此工作台接入。</p>
+    </div>
+    <div class="status-line"><span class="status-dot"></span>会话有效</div>
+  </section>
+  <section class="module-grid" aria-label="模块状态">
+    <article class="module-card module-active">
+      <div class="module-index">M1</div>
+      <div>
+        <h2>用户权限</h2>
+        <p>登录、退出、角色识别和停用账号拦截已启用。</p>
+        <span class="module-state">当前模块 · 可用</span>
+      </div>
+    </article>
+    <article class="module-card">
+      <div class="module-index">M2</div>
+      <div>
+        <h2>基础资料</h2>
+        <p>宿舍、故障类别和维修工服务类别将在后续版本接入。</p>
+        <span class="module-state">规划中</span>
+      </div>
+    </article>
+    <article class="module-card">
+      <div class="module-index">M3</div>
+      <div>
+        <h2>工单流转</h2>
+        <p>维修申请、接取、完工记录和学生确认将在后续版本接入。</p>
+        <span class="module-state">规划中</span>
+      </div>
+    </article>
+    <article class="module-card">
+      <div class="module-index">M4</div>
+      <div>
+        <h2>工单查询</h2>
+        <p>按角色查看工单过程和历史记录将在后续版本接入。</p>
+        <span class="module-state">规划中</span>
+      </div>
+    </article>
+  </section>
+{% endblock %}
