@@ -525,3 +525,58 @@ def test_exact_report_length_limits_are_accepted(configured):
             **{**REPORT, "title": "字" * 50, "description": "字" * 1000, "request_key": "x" * 64}
         )
         assert minimum["data"]["id"] != maximum["data"]["id"]
+
+
+@pytest.mark.parametrize("size", [0, 51, True, "20"])
+def test_query_rejects_invalid_size(configured, size):
+    with configured.app_context():
+        with pytest.raises(TicketError):
+            TicketQueryService(actor(1)).list_tickets("mine", size=size)
+
+
+def test_history_visibility_and_status_filters(configured, ticket_id):
+    with configured.app_context():
+        before = TicketQueryService(actor(2)).get_ticket(ticket_id)
+        assert "history" not in before
+        student, worker = TicketService(actor(1)), TicketService(actor(2))
+        worker.claim_ticket(ticket_id, 0)
+        worker.submit_completion(ticket_id, 1, "已修复")
+        student.confirm_ticket(ticket_id, 2)
+        for account_id in (1, 2, 3):
+            detail = TicketQueryService(actor(account_id)).get_ticket(ticket_id)
+            assert [event["action"] for event in detail["history"]] == [
+                "CREATE",
+                "CLAIM",
+                "COMPLETE",
+                "CONFIRM",
+            ]
+            assert [event["actor_name"] for event in detail["history"]] == [
+                "张同学",
+                "李师傅",
+                "李师傅",
+                "张同学",
+            ]
+        query = TicketQueryService(actor(1))
+        assert query.list_tickets("mine", status="COMPLETED", ticket_id=ticket_id)["total"] == 1
+        assert query.list_tickets("mine", status="OPEN")["total"] == 0
+        assert TicketQueryService(actor(4)).list_tickets("mine", ticket_id=ticket_id)["total"] == 0
+        with pytest.raises(TicketError):
+            query.list_tickets("mine", status="invalid")
+
+
+def test_filter_html_and_query_validation(configured, ticket_id, client, submit):
+    login(submit)
+    body = client.get(f"/tickets?status=OPEN&ticket_id={ticket_id}&size=1").get_data(as_text=True)
+    assert "水龙头漏水" in body
+    assert "处理历史" in client.get(f"/tickets/{ticket_id}").get_data(as_text=True)
+    for query in [
+        "size=51",
+        "size=bad",
+        "status=HACK",
+        "ticket_id=-1",
+        "ticket_id=99999999999999999999999",
+    ]:
+        assert client.get(f"/tickets?{query}").status_code == 400
+    login(submit, "worker001", "Worker@123")
+    assert "处理历史" not in client.get(f"/tickets/{ticket_id}").get_data(as_text=True)
+    assert "张同学" not in client.get(f"/tickets/{ticket_id}").get_data(as_text=True)

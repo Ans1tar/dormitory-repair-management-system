@@ -13,7 +13,7 @@
       <tr><th scope="row">用户权限</th><td>可用</td></tr>
       <tr><th scope="row">基础资料</th><td>{% if g.user['role'] == 'ADMIN' %}<a href="{{ url_for('reference.rooms') }}">进入管理</a>{% else %}管理员维护{% endif %}</td></tr>
       <tr><th scope="row">工单流转</th><td><a href="{{ url_for('tickets.index') }}">{{ '查看进展' if g.user['role'] == 'ADMIN' else '进入工单' }}</a></td></tr>
-      <tr><th scope="row">工单查询</th><td>未开放</td></tr>
+      <tr><th scope="row">工单查询</th><td><a href="{{ url_for('tickets.index') }}">查询与历史</a></td></tr>
     </tbody>
   </table>
 {% endblock %}

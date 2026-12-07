@@ -91,3 +91,8 @@ textarea:focus-visible { outline: 2px solid #37775e; outline-offset: 3px; }
   .ticket-fields { grid-template-columns: 96px minmax(0, 1fr); }
   .ticket-fields dt, .ticket-fields dd { padding: 10px; }
 }
+
+.filter-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 20px; }
+.filter-form input, .filter-form select { min-width: 0; max-width: 150px; padding: 8px; border: 1px solid var(--line); background: white; border-radius: 0; }
+.filter-form input[type="number"] { width: 70px; }
+.section-title { margin-top: 28px; }

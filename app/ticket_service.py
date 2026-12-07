@@ -81,6 +81,7 @@ class TicketService:
         record = repository.completion(self.database, ticket_id)
         confirmation = repository.confirmation(self.database, ticket_id)
         if record:
+            data["history"] = repository.history(self.database, ticket_id)
             data["completion"] = dict(record)
         if confirmation:
             data["confirmation"] = dict(confirmation)
@@ -207,7 +208,7 @@ class TicketService:
 
 
 class TicketQueryService:
-    """Minimal lists/details needed for M3; histories and filters are added in M4."""
+    """M4 role-scoped lists, filters, details and authorized process history."""
 
     def __init__(self, actor):
         self.actor, self.database = actor, get_db()
@@ -222,14 +223,27 @@ class TicketQueryService:
             ],
         }
 
-    def list_tickets(self, scope: str, page: int = 1) -> dict:
+    def list_tickets(
+        self,
+        scope: str,
+        page: int = 1,
+        size: int = 20,
+        status: str = "",
+        ticket_id: int | None = None,
+    ) -> dict:
         actor = current_account(self.actor)
         allowed = {"STUDENT": {"mine"}, "WORKER": {"mine", "available"}, "ADMIN": {"all"}}
         if scope not in allowed[actor["role"]]:
             raise TicketError("无权查看该工单范围。", "FORBIDDEN", 403)
         if type(page) is not int or not 1 <= page <= 1_000_000:
             raise TicketError("页码无效。")
-        return repository.worklist(self.database, actor, scope, page, 20)
+        if type(size) is not int or not 1 <= size <= 50:
+            raise TicketError("每页条数须为 1～50。")
+        if status and status not in STATUS_LABELS:
+            raise TicketError("工单状态无效。")
+        if ticket_id is not None:
+            integer(ticket_id, "工单编号")
+        return repository.worklist(self.database, actor, scope, page, size, status, ticket_id)
 
     def get_ticket(self, ticket_id: int) -> dict:
         actor = current_account(self.actor)
@@ -284,6 +298,7 @@ class TicketQueryService:
                 repository.completion(self.database, ticket_id),
                 repository.confirmation(self.database, ticket_id),
             )
+            data["history"] = repository.history(self.database, ticket_id)
             data["completion"] = dict(record) if record else None
             data["confirmation"] = dict(confirmation) if confirmation else None
         return data

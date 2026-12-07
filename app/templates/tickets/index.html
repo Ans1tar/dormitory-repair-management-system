@@ -10,6 +10,17 @@
       <a href="{{ url_for('tickets.index', scope='mine') }}" {% if scope == 'mine' %}aria-current="page"{% endif %}>我的工单</a>
     </nav>
   {% endif %}
+  <form method="get" class="filter-form">
+    <input type="hidden" name="scope" value="{{ scope }}">
+    <label for="ticket_id">工单编号</label>
+    <input id="ticket_id" name="ticket_id" inputmode="numeric" value="{{ ticket_value }}" pattern="[0-9]+">
+    <label for="status">状态</label>
+    <select id="status" name="status"><option value="">全部状态</option>{% for key, label in status_labels.items() %}<option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <label for="size">每页条数</label>
+    <input id="size" name="size" type="number" min="1" max="50" value="{{ page.size }}" required>
+    <button class="button action-primary" type="submit">查询</button>
+    <a href="{{ url_for('tickets.index', scope=scope) }}">重置</a>
+  </form>
   <div class="table-scroll">
     <table class="module-table">
       <thead><tr><th scope="col">工单编号</th><th scope="col">故障标题</th><th scope="col">宿舍</th><th scope="col">故障类别</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
@@ -21,8 +32,8 @@
     </table>
   </div>
   <nav class="pagination" aria-label="工单分页">
-    {% if page.page > 1 %}<a href="{{ url_for('tickets.index', scope=scope, page=page.page - 1) }}">上一页</a>{% endif %}
+    {% if page.page > 1 %}<a href="{{ url_for('tickets.index', scope=scope, page=page.page - 1, size=page.size, status=status, ticket_id=ticket_value) }}">上一页</a>{% endif %}
     <span>第 {{ page.page }} 页，共 {{ page.total }} 条</span>
-    {% if page.page * page.size < page.total %}<a href="{{ url_for('tickets.index', scope=scope, page=page.page + 1) }}">下一页</a>{% endif %}
+    {% if page.page * page.size < page.total %}<a href="{{ url_for('tickets.index', scope=scope, page=page.page + 1, size=page.size, status=status, ticket_id=ticket_value) }}">下一页</a>{% endif %}
   </nav>
 {% endblock %}

@@ -31,7 +31,16 @@ def beijing_time(value: str | None) -> str:
 
 @bp.app_context_processor
 def ticket_template_helpers():
-    return {"status_labels": STATUS_LABELS}
+    return {
+        "status_labels": STATUS_LABELS,
+        "action_labels": {
+            "CREATE": "提交维修申请",
+            "CLAIM": "接取工单",
+            "COMPLETE": "提交完工记录",
+            "CONFIRM": "确认工单完成",
+        },
+        "role_labels": {"STUDENT": "学生", "WORKER": "工人", "ADMIN": "管理员"},
+    }
 
 
 def form_integer(name: str, minimum: int = 1) -> int:
@@ -50,8 +59,24 @@ def index():
     value = request.args.get("page", "1")
     if not value.isascii() or not value.isdecimal() or len(value) > 7:
         raise TicketError("页码无效。")
-    page = TicketQueryService(g.user).list_tickets(scope, int(value))
-    return render_template("tickets/index.html", page=page, scope=scope)
+    size_value = request.args.get("size", "20")
+    ticket_value = request.args.get("ticket_id", "").strip()
+    if not size_value.isascii() or not size_value.isdecimal() or len(size_value) > 2:
+        raise TicketError("每页条数须为 1～50。")
+    if ticket_value and (
+        not ticket_value.isascii()
+        or not ticket_value.isdecimal()
+        or len(ticket_value) > 18
+        or int(ticket_value) < 1
+    ):
+        raise TicketError("工单编号无效。")
+    status = request.args.get("status", "")
+    page = TicketQueryService(g.user).list_tickets(
+        scope, int(value), int(size_value), status, int(ticket_value) if ticket_value else None
+    )
+    return render_template(
+        "tickets/index.html", page=page, scope=scope, status=status, ticket_value=ticket_value
+    )
 
 
 @bp.route("/new", methods=["GET", "POST"])

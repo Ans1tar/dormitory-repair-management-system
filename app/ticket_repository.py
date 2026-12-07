@@ -99,7 +99,15 @@ def matching_category(database: Connection, worker_id: int, category_id: int) ->
     )
 
 
-def worklist(database: Connection, actor: Row, scope: str, page: int, size: int) -> dict:
+def worklist(
+    database: Connection,
+    actor: Row,
+    scope: str,
+    page: int,
+    size: int,
+    status: str = "",
+    ticket_id: int | None = None,
+) -> dict:
     if actor["role"] == "STUDENT":
         where, parameters = "t.student_id = ?", [actor["id"]]
     elif actor["role"] == "WORKER" and scope == "available":
@@ -113,6 +121,12 @@ def worklist(database: Connection, actor: Row, scope: str, page: int, size: int)
         where, parameters = "t.worker_id = ?", [actor["id"]]
     else:
         where, parameters = "1 = 1", []
+    if status:
+        where += " AND t.status = ?"
+        parameters.append(status)
+    if ticket_id is not None:
+        where += " AND t.id = ?"
+        parameters.append(ticket_id)
     # Only fixed predicates above are interpolated; every user value is bound separately.
     total = database.execute(
         f"SELECT COUNT(*) FROM repair_ticket t WHERE {where}", parameters
@@ -124,3 +138,15 @@ def worklist(database: Connection, actor: Row, scope: str, page: int, size: int)
         [*parameters, size, (page - 1) * size],
     ).fetchall()
     return {"items": [dict(row) for row in rows], "total": total, "page": page, "size": size}
+
+
+def history(database: Connection, ticket_id: int) -> list[dict]:
+    return [
+        dict(row)
+        for row in database.execute(
+            """SELECT e.action, e.occurred_at, u.name AS actor_name, u.role AS actor_role
+           FROM ticket_event e JOIN app_user u ON u.id = e.actor_id
+           WHERE e.ticket_id = ? ORDER BY e.occurred_at, e.id""",
+            (ticket_id,),
+        )
+    ]

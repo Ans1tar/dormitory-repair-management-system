@@ -43,4 +43,11 @@
       <button class="button action-primary" type="submit">确认工单完成</button>
     </form>
   {% endif %}
+  {% if ticket.history %}
+    <h2 class="section-title">处理历史</h2>
+    <div class="table-scroll"><table class="module-table">
+      <thead><tr><th scope="col">时间</th><th scope="col">操作</th><th scope="col">操作者</th><th scope="col">身份</th></tr></thead>
+      <tbody>{% for event in ticket.history %}<tr><td>{{ event.occurred_at|beijing_time }}</td><td>{{ action_labels[event.action] }}</td><td>{{ event.actor_name }}</td><td>{{ role_labels[event.actor_role] }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  {% endif %}
 {% endblock %}
