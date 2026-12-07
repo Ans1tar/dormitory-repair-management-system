@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}维修申请 · 云园申{% endblock %}
+{% block content %}
+  <h1>维修申请</h1>
+  {% if error %}<p class="flash flash-error" role="alert">{{ error }}</p>{% endif %}
+  {% if not options.room %}<p class="flash flash-warning">尚未关联有效宿舍，请联系管理员。</p>{% endif %}
+  {% if not options.categories %}<p class="flash flash-warning">暂无启用的故障类别，请联系管理员。</p>{% endif %}
+  <form method="post" class="data-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="request_key" value="{{ form.get('request_key', '') }}">
+    <label>宿舍</label>
+    <p class="field-value">{{ options.room.building_code ~ ' / ' ~ options.room.room_no if options.room else '未关联有效宿舍' }}</p>
+    <label for="title">故障标题</label>
+    <input id="title" name="title" value="{{ form.get('title', '') }}" maxlength="50" required>
+    <label for="category_id">故障类别</label>
+    <select id="category_id" name="category_id" required>
+      <option value="">请选择故障类别</option>
+      {% for category in options.categories %}<option value="{{ category.id }}" {% if category.id|string == form.get('category_id') %}selected{% endif %}>{{ category.name }}</option>{% endfor %}
+    </select>
+    <label for="description">故障描述（10～1000 字）</label>
+    <textarea id="description" name="description" rows="5" minlength="10" maxlength="1000" required>{{ form.get('description', '') }}</textarea>
+    <label for="phone">联系电话</label>
+    <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" value="{{ form.get('phone', '') }}" pattern="1[0-9]{10}" maxlength="11" required>
+    <div class="form-actions"><button class="button action-primary" type="submit" {% if not options.room or not options.categories %}disabled{% endif %}>提交维修申请</button><a href="{{ url_for('tickets.index') }}">取消</a></div>
+  </form>
+{% endblock %}

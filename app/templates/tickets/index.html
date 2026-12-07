@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}工单 · 云园申{% endblock %}
+{% block content %}
+  <h1>{{ '待接取工单' if scope == 'available' else '工单进展' if scope == 'all' else '我的工单' }}</h1>
+  {% if g.user['role'] == 'STUDENT' %}
+    <div class="list-toolbar"><a class="button action-primary" href="{{ url_for('tickets.create') }}">维修申请</a></div>
+  {% elif g.user['role'] == 'WORKER' %}
+    <nav class="reference-tabs" aria-label="工单范围">
+      <a href="{{ url_for('tickets.index', scope='available') }}" {% if scope == 'available' %}aria-current="page"{% endif %}>待接取工单</a>
+      <a href="{{ url_for('tickets.index', scope='mine') }}" {% if scope == 'mine' %}aria-current="page"{% endif %}>我的工单</a>
+    </nav>
+  {% endif %}
+  <div class="table-scroll">
+    <table class="module-table">
+      <thead><tr><th scope="col">工单编号</th><th scope="col">故障标题</th><th scope="col">宿舍</th><th scope="col">故障类别</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        {% for ticket in page['items'] %}
+          <tr><td>{{ ticket.id }}</td><td>{{ ticket.title }}</td><td>{{ ticket.room_snapshot }}</td><td>{{ ticket.category_snapshot }}</td><td>{{ status_labels[ticket.status] }}</td><td><a href="{{ url_for('tickets.detail', ticket_id=ticket.id) }}" aria-label="查看工单 {{ ticket.id }}">查看</a></td></tr>
+        {% else %}<tr><td colspan="6">暂无工单。</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <nav class="pagination" aria-label="工单分页">
+    {% if page.page > 1 %}<a href="{{ url_for('tickets.index', scope=scope, page=page.page - 1) }}">上一页</a>{% endif %}
+    <span>第 {{ page.page }} 页，共 {{ page.total }} 条</span>
+    {% if page.page * page.size < page.total %}<a href="{{ url_for('tickets.index', scope=scope, page=page.page + 1) }}">下一页</a>{% endif %}
+  </nav>
+{% endblock %}

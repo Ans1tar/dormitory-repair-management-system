@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}工单 {{ ticket.id }} · 云园申{% endblock %}
+{% block content %}
+  <div class="detail-heading"><h1>工单 {{ ticket.id }}</h1><a href="{{ url_for('tickets.index', scope='mine' if g.user['role'] != 'ADMIN' else 'all') }}">返回工单列表</a></div>
+  {% if error %}<p class="flash flash-error" role="alert">{{ error }}</p>{% endif %}
+  <dl class="ticket-fields">
+    <dt>状态</dt><dd>{{ status_labels[ticket.status] }}</dd>
+    <dt>故障标题</dt><dd>{{ ticket.title }}</dd>
+    <dt>宿舍</dt><dd>{{ ticket.room_snapshot }}</dd>
+    <dt>故障类别</dt><dd>{{ ticket.category_snapshot }}</dd>
+    <dt>申请时间</dt><dd>{{ ticket.created_at|beijing_time }}</dd>
+    {% if 'description' in ticket %}
+      <dt>故障描述</dt><dd class="multiline">{{ ticket.description }}</dd>
+      <dt>申请人</dt><dd>{{ ticket.student_name }}</dd>
+      <dt>联系电话</dt><dd>{{ ticket.phone }}</dd>
+      <dt>维修人员</dt><dd>{{ ticket.worker_name or '未接取' }}</dd>
+    {% endif %}
+    {% if ticket.claimed_at %}<dt>接取时间</dt><dd>{{ ticket.claimed_at|beijing_time }}</dd>{% endif %}
+    {% if ticket.completion %}
+      <dt>处理说明</dt><dd class="multiline">{{ ticket.completion.note }}</dd>
+      <dt>完工提交时间</dt><dd>{{ ticket.completion.submitted_at|beijing_time }}</dd>
+    {% endif %}
+    {% if ticket.confirmation %}<dt>确认时间</dt><dd>{{ ticket.confirmation.confirmed_at|beijing_time }}</dd>{% endif %}
+  </dl>
+  {% if ticket.can_claim %}
+    <form method="post" action="{{ url_for('tickets.claim', ticket_id=ticket.id) }}" class="workflow-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="{{ ticket.version }}">
+      <button class="button action-primary" type="submit">接取工单</button>
+    </form>
+  {% elif ticket.can_complete %}
+    <form method="post" action="{{ url_for('tickets.complete', ticket_id=ticket.id) }}" class="data-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="{{ ticket.version }}">
+      <label for="note">处理说明</label>
+      <textarea id="note" name="note" rows="4" maxlength="1000" required>{{ note|default('') }}</textarea>
+      <div class="form-actions"><button class="button action-primary" type="submit">提交完工记录</button></div>
+    </form>
+  {% elif ticket.can_confirm %}
+    <form method="post" action="{{ url_for('tickets.confirm', ticket_id=ticket.id) }}" class="workflow-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="{{ ticket.version }}">
+      <button class="button action-primary" type="submit">确认工单完成</button>
+    </form>
+  {% endif %}
+{% endblock %}

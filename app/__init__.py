@@ -9,7 +9,7 @@ from pathlib import Path
 from flask import Flask, g, render_template
 from werkzeug.exceptions import HTTPException
 
-from . import auth, reference
+from . import auth, reference, tickets
 from .db import close_db, init_db
 from .security import csrf_token, protect_forms
 
@@ -29,6 +29,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.teardown_appcontext(close_db)
     app.register_blueprint(auth.bp)
     app.register_blueprint(reference.bp)
+    app.register_blueprint(tickets.bp)
     app.before_request(protect_forms)
 
     @app.context_processor

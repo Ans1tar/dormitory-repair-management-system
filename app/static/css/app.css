@@ -73,3 +73,21 @@ select:focus-visible { outline: 2px solid #37775e; outline-offset: 3px; }
   .main-nav { padding: 12px 16px; }
   .data-form { padding: 16px; }
 }
+
+textarea { font: inherit; }
+.data-form > textarea { width: 100%; min-width: 0; padding: 8px 10px; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 0; resize: vertical; }
+textarea:focus-visible { outline: 2px solid #37775e; outline-offset: 3px; }
+.button:disabled { background: #d3dad6; color: #48564e; cursor: not-allowed; }
+.field-value { margin: 0; overflow-wrap: anywhere; }
+.detail-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.detail-heading h1 { margin: 0; }
+.ticket-fields { display: grid; grid-template-columns: 120px minmax(0, 1fr); margin: 0 0 24px; border: 1px solid var(--line); background: white; }
+.ticket-fields dt, .ticket-fields dd { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.ticket-fields dt { color: var(--muted); }
+.ticket-fields dt:last-of-type, .ticket-fields dd:last-of-type { border-bottom: 0; }
+.multiline { white-space: pre-wrap; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 20px; }
+@media (max-width: 600px) {
+  .ticket-fields { grid-template-columns: 96px minmax(0, 1fr); }
+  .ticket-fields dt, .ticket-fields dd { padding: 10px; }
+}

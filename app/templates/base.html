@@ -24,6 +24,8 @@
       </header>
       <nav class="main-nav" aria-label="主导航">
         <a href="{{ url_for('auth.dashboard') }}">工作台</a>
+        <a href="{{ url_for('tickets.index') }}">工单</a>
+        {% if g.user['role'] == 'STUDENT' %}<a href="{{ url_for('tickets.create') }}">维修申请</a>{% endif %}
         {% if g.user['role'] == 'ADMIN' %}<a href="{{ url_for('reference.rooms') }}">基础资料</a>{% endif %}
       </nav>
       {% endif %}

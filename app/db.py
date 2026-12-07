@@ -37,6 +37,47 @@ CREATE TABLE IF NOT EXISTS worker_category (
     category_id INTEGER NOT NULL REFERENCES fault_category(id),
     PRIMARY KEY (worker_id, category_id)
 );
+CREATE TABLE IF NOT EXISTS repair_ticket (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES app_user(id),
+    worker_id INTEGER REFERENCES app_user(id),
+    category_id INTEGER NOT NULL REFERENCES fault_category(id),
+    title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 50),
+    description TEXT NOT NULL CHECK (length(trim(description)) BETWEEN 10 AND 1000),
+    phone TEXT NOT NULL CHECK (length(phone) = 11 AND substr(phone, 1, 1) = '1'
+                              AND phone NOT GLOB '*[^0-9]*'),
+    room_snapshot TEXT NOT NULL CHECK (length(room_snapshot) BETWEEN 1 AND 100),
+    category_snapshot TEXT NOT NULL CHECK (length(category_snapshot) BETWEEN 1 AND 50),
+    status TEXT NOT NULL CHECK (status IN ('OPEN', 'IN_PROGRESS', 'PENDING_CONFIRM', 'COMPLETED')),
+    version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),
+    request_key TEXT NOT NULL CHECK (length(request_key) BETWEEN 1 AND 64),
+    created_at TEXT NOT NULL,
+    claimed_at TEXT,
+    UNIQUE (student_id, request_key),
+    CHECK ((status = 'OPEN' AND worker_id IS NULL AND claimed_at IS NULL)
+        OR (status != 'OPEN' AND worker_id IS NOT NULL AND claimed_at IS NOT NULL)),
+    CHECK (claimed_at IS NULL OR claimed_at >= created_at)
+);
+CREATE TABLE IF NOT EXISTS completion_record (
+    ticket_id INTEGER PRIMARY KEY REFERENCES repair_ticket(id),
+    note TEXT NOT NULL CHECK (length(trim(note)) BETWEEN 1 AND 1000),
+    submitted_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS confirmation_record (
+    ticket_id INTEGER PRIMARY KEY REFERENCES repair_ticket(id),
+    confirmed_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ticket_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_id INTEGER NOT NULL REFERENCES repair_ticket(id),
+    actor_id INTEGER NOT NULL REFERENCES app_user(id),
+    action TEXT NOT NULL CHECK (action IN ('CREATE', 'CLAIM', 'COMPLETE', 'CONFIRM')),
+    occurred_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ticket_student ON repair_ticket(student_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_ticket_worker ON repair_ticket(worker_id, status);
+CREATE INDEX IF NOT EXISTS idx_ticket_pool ON repair_ticket(status, category_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_ticket_event ON ticket_event(ticket_id, occurred_at, id);
 """
 
 
@@ -59,14 +100,24 @@ def close_db(_error: BaseException | None = None) -> None:
 
 
 def init_db() -> None:
-    """Apply additive M1/M2 schema changes without replacing existing accounts."""
+    """Apply additive module schemas and back up existing databases before upgrading."""
     database = get_db()
     columns = {row["name"] for row in database.execute("PRAGMA table_info(app_user)")}
-    if columns and "room_id" not in columns:
+    has_tickets = database.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'repair_ticket'"
+    ).fetchone()
+    upgrade = (
+        "m2"
+        if columns and "room_id" not in columns
+        else "m3"
+        if columns and not has_tickets
+        else None
+    )
+    if upgrade:
         backup_dir = Path(current_app.config["DATABASE"]).parent / "backups"
         backup_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-        with closing(sqlite3.connect(backup_dir / f"before-m2-{stamp}.sqlite3")) as backup:
+        with closing(sqlite3.connect(backup_dir / f"before-{upgrade}-{stamp}.sqlite3")) as backup:
             database.backup(backup)
     database.executescript(SCHEMA)
     if columns and "room_id" not in columns:

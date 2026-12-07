@@ -6,6 +6,7 @@ from werkzeug.security import generate_password_hash
 from app import create_app
 from app.db import get_db
 from app.reference_service import ReferenceError, ReferenceService
+from app.ticket_service import TicketService
 
 
 def add_room(admin, building="A", number="101", enabled="1"):
@@ -125,20 +126,27 @@ def test_unfinished_ticket_prevents_scope_removal(app, admin, state):
     add_category(admin, "木工")
     path = "/reference/workers/2/edit"
     admin(path, data={"category_ids": ["1", "2"]})
+    add_room(admin)
+    admin("/reference/students/1/edit", data={"room_id": "1"})
     with app.app_context():
         database = get_db()
-        # This is the read-only Work Repository contract used by M2, not a workflow implementation.
-        database.execute(
-            "CREATE TABLE repair_ticket (id INTEGER PRIMARY KEY, worker_id INTEGER, category_id INTEGER, status TEXT)"
-        )
-        database.execute("INSERT INTO repair_ticket VALUES (1, 2, 1, ?)", (state,))
-        database.commit()
+        student = database.execute("SELECT * FROM app_user WHERE id = 1").fetchone()
+        worker = database.execute("SELECT * FROM app_user WHERE id = 2").fetchone()
+        ticket = TicketService(student).create_report(
+            "水龙头漏水", 1, "宿舍水龙头持续漏水，需要维修。", "13800000000", "m2-integration"
+        )["data"]
+        TicketService(worker).claim_ticket(ticket["id"], 0)
+        if state == "PENDING_CONFIRM":
+            TicketService(worker).submit_completion(ticket["id"], 1, "已维修")
     assert admin(path, data={"category_ids": ["2"]}).status_code == 409
     with app.app_context():
         database = get_db()
         assert database.execute("SELECT COUNT(*) FROM worker_category").fetchone()[0] == 2
-        database.execute("UPDATE repair_ticket SET status = 'COMPLETED'")
-        database.commit()
+        worker = database.execute("SELECT * FROM app_user WHERE id = 2").fetchone()
+        student = database.execute("SELECT * FROM app_user WHERE id = 1").fetchone()
+        if state == "IN_PROGRESS":
+            TicketService(worker).submit_completion(ticket["id"], 1, "已维修")
+        TicketService(student).confirm_ticket(ticket["id"], 2)
     assert admin(path, data={"category_ids": ["2"]}).status_code == 303
 
 

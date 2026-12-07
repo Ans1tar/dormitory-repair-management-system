@@ -1,0 +1,289 @@
+"""M3 authorization, state transitions, idempotency and workflow access policy."""
+
+import re
+import sqlite3
+from contextlib import contextmanager
+from datetime import UTC, datetime
+
+from . import reference_repository as references
+from . import ticket_repository as repository
+from .db import get_db
+
+STATUS_LABELS = {
+    "OPEN": "待接取",
+    "IN_PROGRESS": "维修中",
+    "PENDING_CONFIRM": "待确认",
+    "COMPLETED": "已完成",
+}
+
+
+class TicketError(ValueError):
+    def __init__(self, message: str, code: str = "INVALID_INPUT", status: int = 400):
+        super().__init__(message)
+        self.code, self.status = code, status
+
+
+def current_account(actor, role: str | None = None):
+    account = references.account(get_db(), actor["id"]) if actor is not None else None
+    if account is None or not account["enabled"]:
+        raise TicketError("请重新登录。", "UNAUTHENTICATED", 401)
+    if role and account["role"] != role:
+        raise TicketError("当前账号无权执行此操作。", "FORBIDDEN", 403)
+    return account
+
+
+def unavailable():
+    raise TicketError("无法访问该工单。", "UNAVAILABLE", 404)
+
+
+def text(value: str, label: str, minimum: int, maximum: int) -> str:
+    value = value.strip()
+    if not minimum <= len(value) <= maximum:
+        raise TicketError(f"{label}须为 {minimum}～{maximum} 个字符。")
+    return value
+
+
+def integer(value, label: str, minimum: int = 1) -> int:
+    if type(value) is not int or not minimum <= value <= 2**63 - 2:
+        raise TicketError(f"{label}无效。")
+    return value
+
+
+def timestamp(not_before: str | None = None) -> str:
+    time = datetime.now(UTC)
+    if not_before:
+        time = max(time, datetime.fromisoformat(not_before))
+    return time.isoformat(timespec="microseconds")
+
+
+def brief(row) -> dict:
+    return {
+        key: row[key]
+        for key in ("id", "status", "worker_id", "version", "created_at", "claimed_at")
+    }
+
+
+class TicketService:
+    def __init__(self, actor):
+        self.actor, self.database = actor, get_db()
+
+    @contextmanager
+    def _transaction(self):
+        try:
+            with self.database:
+                self.database.execute("BEGIN IMMEDIATE")
+                yield
+        except sqlite3.DatabaseError as error:
+            raise TicketError("工单暂时无法保存，请稍后重试。", "SAVE_FAILED", 503) from error
+
+    def _result(self, ticket_id: int, message: str) -> dict:
+        data = brief(repository.ticket(self.database, ticket_id))
+        record = repository.completion(self.database, ticket_id)
+        confirmation = repository.confirmation(self.database, ticket_id)
+        if record:
+            data["completion"] = dict(record)
+        if confirmation:
+            data["confirmation"] = dict(confirmation)
+        return {"code": "OK", "message": message, "data": data}
+
+    def create_report(
+        self, title: str, category_id: int, description: str, phone: str, request_key: str
+    ) -> dict:
+        with self._transaction():
+            actor = current_account(self.actor, "STUDENT")
+            title = text(title, "故障标题", 1, 50)
+            description = text(description, "故障描述", 10, 1000)
+            phone = phone.strip()
+            if not re.fullmatch(r"1[0-9]{10}", phone):
+                raise TicketError("联系电话须为以 1 开头的 11 位数字。")
+            request_key = text(request_key, "申请标识", 1, 64)
+            category_id = integer(category_id, "故障类别")
+            existing = repository.by_request_key(self.database, actor["id"], request_key)
+            if existing:
+                if (
+                    existing["title"],
+                    existing["category_id"],
+                    existing["description"],
+                    existing["phone"],
+                ) != (title, category_id, description, phone):
+                    raise TicketError(
+                        "同一申请标识已用于其他内容，请重新打开申请页面。", "CONFLICT", 409
+                    )
+                return self._result(existing["id"], "该维修申请已提交。")
+            room = references.room(self.database, actor["room_id"]) if actor["room_id"] else None
+            category = references.category(self.database, category_id)
+            if room is None or not room["enabled"]:
+                raise TicketError("尚未关联有效宿舍，请联系管理员。")
+            if category is None or not category["enabled"]:
+                raise TicketError("故障类别不存在或已停用，请重新选择。")
+            created = timestamp()
+            ticket_id = repository.insert_report(
+                self.database,
+                {
+                    "student_id": actor["id"],
+                    "category_id": category_id,
+                    "title": title,
+                    "description": description,
+                    "phone": phone,
+                    "request_key": request_key,
+                    "room_snapshot": f"{room['building_code']} / {room['room_no']}",
+                    "category_snapshot": category["name"],
+                    "created_at": created,
+                },
+            )
+            repository.event(self.database, ticket_id, actor["id"], "CREATE", created)
+            result = self._result(ticket_id, "维修申请已提交。")
+        return result
+
+    def claim_ticket(self, ticket_id: int, version: int) -> dict:
+        with self._transaction():
+            actor = current_account(self.actor, "WORKER")
+            row = repository.ticket(self.database, integer(ticket_id, "工单编号"))
+            if row is None:
+                unavailable()
+            if row["worker_id"] == actor["id"]:
+                return self._result(ticket_id, "该工单已由你接取。")
+            if row["status"] != "OPEN" or not repository.matching_category(
+                self.database, actor["id"], row["category_id"]
+            ):
+                unavailable()
+            time = timestamp(row["created_at"])
+            if not repository.claim(
+                self.database, ticket_id, integer(version, "工单版本", 0), actor["id"], time
+            ):
+                raise TicketError("工单状态已变化，请刷新后重试。", "CONFLICT", 409)
+            repository.event(self.database, ticket_id, actor["id"], "CLAIM", time)
+            result = self._result(ticket_id, "工单已接取。")
+        return result
+
+    def submit_completion(self, ticket_id: int, version: int, note: str) -> dict:
+        with self._transaction():
+            actor = current_account(self.actor, "WORKER")
+            row = repository.ticket(self.database, integer(ticket_id, "工单编号"))
+            if row is None or row["worker_id"] != actor["id"]:
+                unavailable()
+            note = text(note, "处理说明", 1, 1000)
+            saved = repository.completion(self.database, ticket_id)
+            if saved:
+                if saved["note"] != note:
+                    raise TicketError("完工记录已保存，不能用不同内容覆盖。", "CONFLICT", 409)
+                return self._result(ticket_id, "该完工记录已提交。")
+            if row["status"] != "IN_PROGRESS" or not repository.complete(
+                self.database, ticket_id, integer(version, "工单版本", 0), actor["id"]
+            ):
+                raise TicketError(
+                    "仅维修中的本人工单可提交完工记录，请刷新后重试。", "CONFLICT", 409
+                )
+            time = timestamp(row["claimed_at"])
+            repository.save_completion(self.database, ticket_id, note, time)
+            repository.event(self.database, ticket_id, actor["id"], "COMPLETE", time)
+            result = self._result(ticket_id, "完工记录已提交，等待学生确认。")
+        return result
+
+    def confirm_ticket(self, ticket_id: int, version: int) -> dict:
+        with self._transaction():
+            actor = current_account(self.actor, "STUDENT")
+            row = repository.ticket(self.database, integer(ticket_id, "工单编号"))
+            if row is None or row["student_id"] != actor["id"]:
+                unavailable()
+            if repository.confirmation(self.database, ticket_id):
+                return self._result(ticket_id, "该工单已确认完成。")
+            record = repository.completion(self.database, ticket_id)
+            if (
+                record is None
+                or row["status"] != "PENDING_CONFIRM"
+                or not repository.confirm(
+                    self.database, ticket_id, integer(version, "工单版本", 0), actor["id"]
+                )
+            ):
+                raise TicketError(
+                    "仅已提交完工记录的待确认工单可确认，请刷新后重试。", "CONFLICT", 409
+                )
+            time = timestamp(record["submitted_at"])
+            repository.save_confirmation(self.database, ticket_id, time)
+            repository.event(self.database, ticket_id, actor["id"], "CONFIRM", time)
+            result = self._result(ticket_id, "工单已完成。")
+        return result
+
+
+class TicketQueryService:
+    """Minimal lists/details needed for M3; histories and filters are added in M4."""
+
+    def __init__(self, actor):
+        self.actor, self.database = actor, get_db()
+
+    def report_options(self) -> dict:
+        actor = current_account(self.actor, "STUDENT")
+        room = references.room(self.database, actor["room_id"]) if actor["room_id"] else None
+        return {
+            "room": dict(room) if room and room["enabled"] else None,
+            "categories": [
+                dict(row) for row in references.categories(self.database) if row["enabled"]
+            ],
+        }
+
+    def list_tickets(self, scope: str, page: int = 1) -> dict:
+        actor = current_account(self.actor)
+        allowed = {"STUDENT": {"mine"}, "WORKER": {"mine", "available"}, "ADMIN": {"all"}}
+        if scope not in allowed[actor["role"]]:
+            raise TicketError("无权查看该工单范围。", "FORBIDDEN", 403)
+        if type(page) is not int or not 1 <= page <= 1_000_000:
+            raise TicketError("页码无效。")
+        return repository.worklist(self.database, actor, scope, page, 20)
+
+    def get_ticket(self, ticket_id: int) -> dict:
+        actor = current_account(self.actor)
+        row = repository.ticket(self.database, integer(ticket_id, "工单编号"))
+        if row is None:
+            unavailable()
+        owned = (
+            actor["role"] == "STUDENT"
+            and row["student_id"] == actor["id"]
+            or actor["role"] == "WORKER"
+            and row["worker_id"] == actor["id"]
+        )
+        available = (
+            actor["role"] == "WORKER"
+            and row["status"] == "OPEN"
+            and repository.matching_category(self.database, actor["id"], row["category_id"])
+        )
+        if not (owned or available or actor["role"] == "ADMIN"):
+            unavailable()
+        data = {
+            key: row[key]
+            for key in (
+                "id",
+                "title",
+                "room_snapshot",
+                "category_snapshot",
+                "status",
+                "version",
+                "created_at",
+                "claimed_at",
+            )
+        }
+        data["can_claim"] = available
+        data["can_complete"] = (
+            owned and actor["role"] == "WORKER" and row["status"] == "IN_PROGRESS"
+        )
+        data["can_confirm"] = (
+            owned and actor["role"] == "STUDENT" and row["status"] == "PENDING_CONFIRM"
+        )
+        if owned or actor["role"] == "ADMIN":
+            data.update(
+                {
+                    "description": row["description"],
+                    "phone": row["phone"],
+                    "student_name": references.account(self.database, row["student_id"])["name"],
+                    "worker_name": references.account(self.database, row["worker_id"])["name"]
+                    if row["worker_id"]
+                    else None,
+                }
+            )
+            record, confirmation = (
+                repository.completion(self.database, ticket_id),
+                repository.confirmation(self.database, ticket_id),
+            )
+            data["completion"] = dict(record) if record else None
+            data["confirmation"] = dict(confirmation) if confirmation else None
+        return data
