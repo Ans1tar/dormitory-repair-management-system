@@ -5,9 +5,9 @@
 
 ## 当前版本
 
-`v0.5.0` · 用户权限、基础资料、工单流转与查询
+`v1.0.0` · M1～M4首期功能及数据维护
 
-本次更新：补齐管理员账号创建、编辑与启停，保护最后一个启用管理员和未完成工单工人；加入可撤销会话、管理日志和响应隐私保护。
+本次交付已完成 M1～M4 首期功能、账号与日志管理、可撤销会话、在线备份、受控恢复和本机运行入口。
 
 已实现：
 
@@ -38,7 +38,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe run.py
 ```
 
-浏览器打开 <http://127.0.0.1:5000>。首次启动会在 `instance/dormitory.sqlite3` 创建本地数据库和演示账号：
+双击运行 `start.ps1`，或在终端运行上述命令。默认使用 Waitress，不开启交互调试器，仅监听本机 `127.0.0.1:5000`；停止时按 Ctrl+C。首次启动会在 `instance/dormitory.sqlite3` 创建本地数据库、随机签名密钥和演示账号。自定义端口及测试数据库可使用 `python run.py --port 5050 --database output/smoke.sqlite3`。
 
 | 角色 | 账号 | 密码 |
 |---|---|---|
@@ -46,7 +46,9 @@ python -m venv .venv
 | 工人 | `worker001` | `Worker@123` |
 | 管理员 | `admin001` | `Admin@123` |
 
-演示账号只用于本地演示，部署到其他环境时应通过环境变量设置 `SECRET_KEY` 并更换账号密码。
+演示账号只用于本地演示。首次启动生成的 `instance/secret_key` 用于本机 Cookie 签名。远程 HTTPS 反向代理场景需设置高熵 `SECRET_KEY` 和 `COOKIE_SECURE=1` 并更换演示密码；当前服务仅监听本机地址，公开部署需另行配置受信任入口。
+
+演示账号只用于本地演示。生产部署前，应设置高熵 `SECRET_KEY`、更换演示账号密码、启用 HTTPS 和 Cookie Secure，并在受信任反向代理后部署；内置服务器仅用于课程本机演示。
 
 ## 基础资料操作
 
@@ -77,27 +79,47 @@ python -m venv .venv
 
 ## 数据升级
 
-从 v0.1 或 v0.2 升级时，直接启动即可，无需删除数据库：
+从 v0.1～v0.5 任一旧版本升级时，直接启动即可，无需删除数据库：
 
 - 自动创建缺失的资料表、工单表、完工记录、确认记录、事件表及查询索引；旧账号表缺失时增加 `room_id` 外键字段。
 - 保留原账号 ID、密码摘要及启停状态，不重置已有账号。
 - 检测到旧表需要增加字段或现有数据库尚无工单表时，先使用 SQLite 备份接口生成 `instance/backups/before-m2-*.sqlite3` 或 `before-m3-*.sqlite3`，再升级。
 - 原有学生账号最初显示“未关联”，由管理员选择宿舍。
 
-数据库、备份、虚拟环境和调试输出不提交到 Git。
+数据库、备份、签名密钥、虚拟环境和调试输出不提交到 Git。
+
+## 备份与恢复
+
+在线备份可以在服务运行时执行，并校验 SQLite 完整性、外键以及工单状态记录：
+
+```powershell
+.\.venv\Scripts\python.exe manage.py backup
+.\.venv\Scripts\python.exe manage.py --database instance/dormitory.sqlite3 check
+```
+
+备份默认写入 `instance/backups/manual-时间戳.sqlite3`，绝不覆盖已有文件。恢复**必须先停止云园申服务**；恢复会保留被替换的当前数据库副本，核对恢复后账号、工单数量、负责人、状态和管理日志，清空已撤销的会话。失败时原文件保留：
+
+```powershell
+# 先在运行服务的窗口按 Ctrl+C，再执行
+.\.venv\Scripts\python.exe manage.py --database instance/dormitory.sqlite3 restore instance/backups/manual-备份时间.sqlite3
+.\.venv\Scripts\python.exe manage.py --database instance/dormitory.sqlite3 check
+```
+
+备份含宿舍、联系方式、账号摘要和维修记录，需像原数据库一样妥善保管，限制本机文件访问；不通过公开仓库传输。
 
 ## 测试与代码检查
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m pytest -q --cov=app --cov-fail-under=85
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
 ```
 
 测试覆盖登录会话、管理员权限、CSRF、基础资料约束、四步工单流转、身份归属、隐私裁剪、并发竞争、防重复提交、失败回滚、时间顺序和旧数据库升级。
-M2 的服务类别保护使用真实 M3 工单验证；并发测试使用独立连接模拟竞争，不依赖 M4。
+M2 的服务类别保护使用真实 M3 工单验证；并发测试使用独立连接模拟竞争。CI 在 Python 3.11 和 3.14 上运行测试、格式、静态检查与编译，要求覆盖率至少 85%。
 
-v0.5.0 阶段验证结果：90 项自动化测试通过；Python 编译检查、Ruff 检查和格式检查通过。
-浏览器验证了学生申请、工人接取和完工、学生确认的完整闭环，以及接取前的隐私裁剪。
-375px 宽度下详情、申请表和列表无页面横向溢出，宽表格在容器内滚动。
+v1.0.0 验证结果：97 项自动化测试通过，覆盖率 94.9%；Python 编译、Ruff 和格式检查通过，Wheel 打包成功。本机 1,000 张临时工单、100 次顺序分页查询 P95 为 7.99ms；此数据不代表生产并发容量。
+浏览器验证了账号管理、四步报修闭环、角色查询与处理历史；375px 宽度下页面无横向溢出，宽表格在容器内滚动。还验证了在线备份、完整性检查、服务运行时恢复保护及停服后的恢复。
 
 安装开发工具后可检查 Python 格式及导入：
 
@@ -114,10 +136,11 @@ v0.5.0 阶段验证结果：90 项自动化测试通过；Python 编译检查、
 - [M2 基础资料模块说明](docs/M2-reference-data.md)
 - [M3 工单流转模块说明](docs/M3-ticket-workflow.md)
 - [M4 工单查询模块说明](docs/M4-ticket-query.md)
+- [数据库维护说明](docs/data-maintenance.md)
 
-## 后续完善
+## 系统范围
 
-M1～M4 的首期业务功能均已提供；备份恢复和最终交付验证正在完善。
+M1～M4首期功能及本机维护流程均已交付。短信、支付、图片附件、撤回、退回和返工不属于本期范围。
 
 ### 查询操作
 

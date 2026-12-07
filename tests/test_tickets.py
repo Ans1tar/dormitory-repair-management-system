@@ -1,5 +1,6 @@
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, datetime
 from threading import Barrier
 
@@ -388,11 +389,12 @@ def test_utc_clock_rollback_never_reverses_workflow_time(configured, ticket_id, 
 
 def test_m2_upgrade_preserves_references_and_backs_up_once(tmp_path):
     path = tmp_path / "m2.sqlite3"
-    with sqlite3.connect(path) as database:
+    with closing(sqlite3.connect(path)) as database:
         database.executescript("""CREATE TABLE dorm_room (id INTEGER PRIMARY KEY, building_code TEXT, room_no TEXT, enabled INTEGER);
         INSERT INTO dorm_room VALUES (9, '旧楼', '201', 1);
         CREATE TABLE app_user (id INTEGER PRIMARY KEY, login_name TEXT, password_hash TEXT, name TEXT, role TEXT, room_id INTEGER, enabled INTEGER);
         INSERT INTO app_user VALUES (10, 'legacy', 'original-hash', '原用户', 'STUDENT', 9, 1);""")
+        database.commit()
     config = {"TESTING": True, "DATABASE": path, "SECRET_KEY": "test"}
     for _ in range(2):
         app = create_app(config)

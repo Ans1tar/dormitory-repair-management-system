@@ -8,9 +8,9 @@
     <form method="post" class="auth-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label for="login_name">账号</label>
-      <input id="login_name" name="login_name" autocomplete="username" required autofocus>
+      <input id="login_name" name="login_name" value="{{ request.form.get('login_name', '') }}" autocomplete="username" maxlength="50" required autofocus>
       <label for="password">密码</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
       <button class="button button-primary" type="submit">登录</button>
     </form>
   </section>

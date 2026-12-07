@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 
 import pytest
 from werkzeug.security import generate_password_hash
@@ -217,7 +218,7 @@ def test_csrf_is_required_and_session_scoped(app, client, admin):
 def test_m1_database_upgrade_preserves_existing_accounts_and_is_repeatable(tmp_path):
     path = tmp_path / "legacy.sqlite3"
     password_hash = generate_password_hash("Existing@123")
-    with sqlite3.connect(path) as database:
+    with closing(sqlite3.connect(path)) as database:
         database.execute(
             "CREATE TABLE app_user (id INTEGER PRIMARY KEY, login_name TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, enabled INTEGER NOT NULL)"
         )
@@ -225,6 +226,7 @@ def test_m1_database_upgrade_preserves_existing_accounts_and_is_repeatable(tmp_p
             "INSERT INTO app_user VALUES (10, 'existing', ?, '原学生', 'STUDENT', 1)",
             (password_hash,),
         )
+        database.commit()
     config = {"TESTING": True, "SECRET_KEY": "test", "DATABASE": path}
     for _ in range(2):
         application = create_app(config)
@@ -237,7 +239,7 @@ def test_m1_database_upgrade_preserves_existing_accounts_and_is_repeatable(tmp_p
             assert database.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     backups = list((tmp_path / "backups").glob("before-m2-*.sqlite3"))
     assert len(backups) == 1
-    with sqlite3.connect(backups[0]) as backup:
+    with closing(sqlite3.connect(backups[0])) as backup:
         assert (
             backup.execute("SELECT password_hash FROM app_user WHERE id = 10").fetchone()[0]
             == password_hash

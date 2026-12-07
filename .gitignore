@@ -6,3 +6,8 @@ instance/
 .ruff_cache/
 output/
 .env
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/

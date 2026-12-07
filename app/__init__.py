@@ -22,6 +22,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("SECRET_KEY"),
         SESSION_HOURS=8,
+        SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "").lower() in {"1", "true", "yes"},
         MAX_CONTENT_LENGTH=64 * 1024,
         DATABASE=Path(app.instance_path) / "dormitory.sqlite3",
         SESSION_COOKIE_SAMESITE="Lax",
