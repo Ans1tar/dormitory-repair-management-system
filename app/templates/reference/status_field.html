@@ -1,0 +1,5 @@
+<label for="enabled">状态</label>
+<select id="enabled" name="enabled" required>
+  <option value="1" {% if form.get('enabled')|string == '1' %}selected{% endif %}>启用</option>
+  <option value="0" {% if form.get('enabled')|string == '0' %}selected{% endif %}>停用</option>
+</select>

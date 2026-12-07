@@ -1,0 +1,15 @@
+{% extends "reference/base.html" %}
+{% set active_tab = 'students' %}
+{% block reference_content %}
+  <h2>学生宿舍</h2>
+  <p>{{ student.name }}（{{ student.login_name }}）</p>
+  <form method="post" class="data-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="room_id">宿舍</label>
+    <select id="room_id" name="room_id" required>
+      <option value="">请选择宿舍</option>
+      {% for room in rooms %}<option value="{{ room.id }}" {% if room.id|string == selected %}selected{% endif %}>{{ room.building_code }} / {{ room.room_no }}{% if not room.enabled %}（已停用）{% endif %}</option>{% endfor %}
+    </select>
+    <div class="form-actions"><button class="button action-primary" type="submit">保存学生宿舍</button><a href="{{ url_for('reference.students') }}">取消</a></div>
+  </form>
+{% endblock %}

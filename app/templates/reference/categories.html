@@ -1,0 +1,17 @@
+{% extends "reference/base.html" %}
+{% set active_tab = 'categories' %}
+{% block reference_content %}
+  <div class="list-toolbar"><a class="button action-primary" href="{{ url_for('reference.category_form') }}">新增故障类别</a></div>
+  <div class="table-scroll">
+    <table class="module-table">
+      <thead><tr><th scope="col">类别名称</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        {% for category in categories %}
+          <tr><td>{{ category.name }}</td><td>{{ '启用' if category.enabled else '停用' }}</td><td><a href="{{ url_for('reference.category_form', category_id=category.id) }}" aria-label="编辑故障类别 {{ category.name }}">编辑</a></td></tr>
+        {% else %}
+          <tr><td colspan="3">暂无故障类别，请先新增故障类别。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

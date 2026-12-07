@@ -1,0 +1,12 @@
+{% extends "reference/base.html" %}
+{% set active_tab = 'categories' %}
+{% block reference_content %}
+  <h2>{{ '编辑故障类别' if editing else '新增故障类别' }}</h2>
+  <form method="post" class="data-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="name">类别名称</label>
+    <input id="name" name="name" value="{{ form.get('name', '') }}" maxlength="50" required>
+    {% include 'reference/status_field.html' %}
+    <div class="form-actions"><button class="button action-primary" type="submit">保存类别</button><a href="{{ url_for('reference.categories') }}">取消</a></div>
+  </form>
+{% endblock %}

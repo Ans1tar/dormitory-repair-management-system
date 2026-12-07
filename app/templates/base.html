@@ -17,10 +17,15 @@
         <div class="session-tools">
           <span class="user-badge">{{ g.user['name'] }} · {{ role_label|default('账户') }}</span>
           <form method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="button button-quiet" type="submit">退出</button>
           </form>
         </div>
       </header>
+      <nav class="main-nav" aria-label="主导航">
+        <a href="{{ url_for('auth.dashboard') }}">工作台</a>
+        {% if g.user['role'] == 'ADMIN' %}<a href="{{ url_for('reference.rooms') }}">基础资料</a>{% endif %}
+      </nav>
       {% endif %}
       {% endblock %}
       <main class="page-content {% block page_class %}{% endblock %}">

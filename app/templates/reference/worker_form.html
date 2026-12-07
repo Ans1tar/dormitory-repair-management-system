@@ -1,0 +1,16 @@
+{% extends "reference/base.html" %}
+{% set active_tab = 'workers' %}
+{% block reference_content %}
+  <h2>工人服务类别</h2>
+  <p>{{ worker.name }}（{{ worker.login_name }}）</p>
+  <form method="post" class="data-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <fieldset class="category-options">
+      <legend>服务类别</legend>
+      {% for category in categories %}
+        <label><input type="checkbox" name="category_ids" value="{{ category.id }}" {% if category.id|string in selected %}checked{% endif %}>{{ category.name }}{% if not category.enabled %}（已停用）{% endif %}</label>
+      {% else %}<p>暂无可选类别，请先新增故障类别。</p>{% endfor %}
+    </fieldset>
+    <div class="form-actions"><button class="button action-primary" type="submit">保存服务类别</button><a href="{{ url_for('reference.workers') }}">取消</a></div>
+  </form>
+{% endblock %}

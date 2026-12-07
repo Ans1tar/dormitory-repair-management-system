@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}基础资料 · 云园申{% endblock %}
+{% block content %}
+  <h1>基础资料</h1>
+  <nav class="reference-tabs" aria-label="基础资料分类">
+    {% for endpoint, label in [('rooms', '宿舍'), ('categories', '故障类别'), ('workers', '工人服务类别'), ('students', '学生宿舍')] %}
+      <a href="{{ url_for('reference.' ~ endpoint) }}" {% if active_tab == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% if error %}<p class="flash flash-error" role="alert">{{ error }}</p>{% endif %}
+  {% block reference_content %}{% endblock %}
+{% endblock %}

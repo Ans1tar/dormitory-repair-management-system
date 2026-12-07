@@ -1,0 +1,17 @@
+{% extends "reference/base.html" %}
+{% set active_tab = 'rooms' %}
+{% block reference_content %}
+  <div class="list-toolbar"><a class="button action-primary" href="{{ url_for('reference.room_form') }}">新增宿舍</a></div>
+  <div class="table-scroll">
+    <table class="module-table">
+      <thead><tr><th scope="col">楼栋编码</th><th scope="col">房间号</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        {% for room in rooms %}
+          <tr><td>{{ room.building_code }}</td><td>{{ room.room_no }}</td><td>{{ '启用' if room.enabled else '停用' }}</td><td><a href="{{ url_for('reference.room_form', room_id=room.id) }}" aria-label="编辑宿舍 {{ room.building_code }} {{ room.room_no }}">编辑</a></td></tr>
+        {% else %}
+          <tr><td colspan="4">暂无宿舍，请先新增宿舍。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

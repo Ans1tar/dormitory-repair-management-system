@@ -10,7 +10,6 @@ from werkzeug.security import check_password_hash
 
 from .db import get_db
 
-
 bp = Blueprint("auth", __name__)
 View = TypeVar("View", bound=Callable[..., object])
 
@@ -21,10 +20,14 @@ def load_logged_in_user() -> None:
     user_id = session.get("user_id")
     g.user = None
     if user_id is not None:
-        g.user = get_db().execute(
-            "SELECT id, login_name, name, role, enabled FROM app_user WHERE id = ?",
-            (user_id,),
-        ).fetchone()
+        g.user = (
+            get_db()
+            .execute(
+                "SELECT id, login_name, name, role, enabled FROM app_user WHERE id = ?",
+                (user_id,),
+            )
+            .fetchone()
+        )
         if g.user is None or not g.user["enabled"]:
             session.clear()
             g.user = None
@@ -32,6 +35,7 @@ def load_logged_in_user() -> None:
 
 def login_required(view: View) -> View:
     """Require an authenticated account before entering a view."""
+
     @wraps(view)
     def wrapped_view(*args: object, **kwargs: object):
         if g.user is None:
@@ -54,9 +58,11 @@ def login():
     if request.method == "POST":
         login_name = request.form.get("login_name", "").strip()
         password = request.form.get("password", "")
-        user = get_db().execute(
-            "SELECT * FROM app_user WHERE login_name = ?", (login_name,)
-        ).fetchone()
+        user = (
+            get_db()
+            .execute("SELECT * FROM app_user WHERE login_name = ?", (login_name,))
+            .fetchone()
+        )
         error = None
         if user is None or not check_password_hash(user["password_hash"], password):
             error = "账号或密码不正确。"

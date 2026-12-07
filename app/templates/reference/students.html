@@ -1,0 +1,16 @@
+{% extends "reference/base.html" %}
+{% set active_tab = 'students' %}
+{% block reference_content %}
+  <div class="table-scroll">
+    <table class="module-table">
+      <thead><tr><th scope="col">学生账号</th><th scope="col">姓名</th><th scope="col">宿舍</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        {% for student in students %}
+          <tr><td>{{ student.login_name }}</td><td>{{ student.name }}</td><td>{% if student.room_id %}{{ student.building_code }} / {{ student.room_no }}{% if not student.room_enabled %}（已停用）{% endif %}{% else %}未关联{% endif %}</td><td>{{ '启用' if student.enabled else '停用' }}</td><td>{% if student.enabled %}<a href="{{ url_for('reference.student_form', student_id=student.id) }}" aria-label="设置 {{ student.name }} 的宿舍">设置宿舍</a>{% else %}—{% endif %}</td></tr>
+        {% else %}
+          <tr><td colspan="5">暂无学生账号。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "reference/base.html" %}
+{% set active_tab = 'workers' %}
+{% block reference_content %}
+  <div class="table-scroll">
+    <table class="module-table">
+      <thead><tr><th scope="col">工人账号</th><th scope="col">姓名</th><th scope="col">服务类别</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        {% for worker in workers %}
+          <tr><td>{{ worker.login_name }}</td><td>{{ worker.name }}</td><td>{{ scopes[worker.id]|join('、') or '未设置' }}</td><td>{{ '启用' if worker.enabled else '停用' }}</td><td>{% if worker.enabled %}<a href="{{ url_for('reference.worker_form', worker_id=worker.id) }}" aria-label="设置 {{ worker.name }} 的服务类别">设置类别</a>{% else %}—{% endif %}</td></tr>
+        {% else %}
+          <tr><td colspan="5">暂无工人账号。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

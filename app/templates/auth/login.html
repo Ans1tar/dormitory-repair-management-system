@@ -6,6 +6,7 @@
   <section class="login-panel" aria-labelledby="login-title">
     <h1 id="login-title">宿舍报修管理系统：云园申</h1>
     <form method="post" class="auth-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label for="login_name">账号</label>
       <input id="login_name" name="login_name" autocomplete="username" required autofocus>
       <label for="password">密码</label>

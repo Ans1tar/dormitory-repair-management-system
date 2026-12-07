@@ -1,0 +1,14 @@
+{% extends "reference/base.html" %}
+{% set active_tab = 'rooms' %}
+{% block reference_content %}
+  <h2>{{ '编辑宿舍' if editing else '新增宿舍' }}</h2>
+  <form method="post" class="data-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="building_code">楼栋编码</label>
+    <input id="building_code" name="building_code" value="{{ form.get('building_code', '') }}" maxlength="30" required>
+    <label for="room_no">房间号</label>
+    <input id="room_no" name="room_no" value="{{ form.get('room_no', '') }}" maxlength="20" required>
+    {% include 'reference/status_field.html' %}
+    <div class="form-actions"><button class="button action-primary" type="submit">保存宿舍</button><a href="{{ url_for('reference.rooms') }}">取消</a></div>
+  </form>
+{% endblock %}
