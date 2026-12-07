@@ -1,11 +1,14 @@
-# Dormitory Repair Management System
+# 云园申 · 宿舍报修管理系统
 
-宿舍报修管理系统（`dormitory-repair-management-system`）是基于 Python、Flask 和 SQLite 的浏览器端应用。
+云园申是“云端校园报修申请管理平台”的缩写，是基于 Python、Flask 和 SQLite 的宿舍报修浏览器端应用。
+仓库名称为 `dormitory-repair-management-system`。
 当前版本提供 **M1 用户权限**模块。
 
 ## 当前版本
 
-`v0.1.0` · M1 用户权限
+`v0.1.1` · M1 用户权限
+
+本次更新：系统命名为“云园申”；登录页仅保留系统名称、账号密码输入框和登录按钮；移除宣传语、DR 标识、英文装饰标签及界面中的模块实现说明，采用普通字号和深绿色/白色直角样式。
 
 已实现：
 

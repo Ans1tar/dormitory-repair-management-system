@@ -24,7 +24,7 @@ def client(app):
 def test_login_page_is_available(client):
     response = client.get("/login")
     assert response.status_code == 200
-    assert "登录系统" in response.get_data(as_text=True)
+    assert "宿舍报修管理系统：云园申" in response.get_data(as_text=True)
 
 
 def test_valid_login_reaches_role_dashboard(client):
@@ -36,7 +36,7 @@ def test_valid_login_reaches_role_dashboard(client):
     body = response.get_data(as_text=True)
     assert response.status_code == 200
     assert "当前登录身份：学生" in body
-    assert "M1" in body
+    assert "工作台" in body
 
 
 def test_invalid_login_is_rejected(client):
