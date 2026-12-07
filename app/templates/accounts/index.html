@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}账号管理 · 云园申{% endblock %}
+{% block content %}
+<h1>账号管理</h1>
+<div class="list-toolbar"><a class="button action-primary" href="{{ url_for('accounts.edit') }}">新增账号</a></div>
+<div class="table-scroll"><table class="module-table">
+<thead><tr><th scope="col">账号</th><th scope="col">姓名</th><th scope="col">身份</th><th scope="col">宿舍</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+<tbody>{% for account in page['items'] %}<tr>
+<td>{{ account.login_name }}</td><td>{{ account.name }}</td><td>{{ roles[account.role] }}</td><td>{{ account.building_code ~ ' / ' ~ account.room_no if account.room_id else '—' }}</td><td>{{ '启用' if account.enabled else '停用' }}</td>
+<td><div class="row-actions"><a href="{{ url_for('accounts.edit', account_id=account.id) }}" aria-label="编辑账号 {{ account.login_name }}">编辑</a>
+<form method="post" action="{{ url_for('accounts.enabled', account_id=account.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="enabled" value="{{ 0 if account.enabled else 1 }}"><button class="button" type="submit" aria-label="{{ '停用' if account.enabled else '启用' }}账号 {{ account.login_name }}">{{ '停用' if account.enabled else '启用' }}</button></form></div></td>
+</tr>{% endfor %}</tbody></table></div>
+<nav class="pagination" aria-label="账号分页">{% if page.page > 1 %}<a href="{{ url_for('accounts.index', page=page.page-1) }}">上一页</a>{% endif %}<span>第 {{ page.page }} 页，共 {{ page.total }} 条</span>{% if page.page*page.size < page.total %}<a href="{{ url_for('accounts.index', page=page.page+1) }}">下一页</a>{% endif %}</nav>
+{% endblock %}

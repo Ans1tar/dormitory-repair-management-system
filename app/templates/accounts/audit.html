@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}管理日志 · 云园申{% endblock %}
+{% block content %}
+<h1>管理日志</h1>
+<div class="table-scroll"><table class="module-table">
+<thead><tr><th scope="col">时间</th><th scope="col">操作者</th><th scope="col">操作</th><th scope="col">对象编号</th><th scope="col">结果</th></tr></thead>
+<tbody>{% for item in page['items'] %}<tr><td>{{ item.occurred_at|beijing_time }}</td><td>{{ item.actor_name }}</td><td>{{ audit_labels.get(item.action, '维护操作') }}</td><td>{{ item.object_id }}</td><td>{{ '成功' if item.result == 'OK' else '未完成（' ~ item.result ~ '）' }}</td></tr>{% else %}<tr><td colspan="5">暂无管理日志。</td></tr>{% endfor %}</tbody></table></div>
+<nav class="pagination" aria-label="日志分页">{% if page.page > 1 %}<a href="{{ url_for('accounts.audit', page=page.page-1) }}">上一页</a>{% endif %}<span>第 {{ page.page }} 页，共 {{ page.total }} 条</span>{% if page.page*page.size < page.total %}<a href="{{ url_for('accounts.audit', page=page.page+1) }}">下一页</a>{% endif %}</nav>
+{% endblock %}

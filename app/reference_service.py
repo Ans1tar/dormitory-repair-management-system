@@ -3,6 +3,7 @@
 from sqlite3 import IntegrityError, Row
 
 from . import reference_repository as repository
+from .audit import record
 from .db import get_db
 
 
@@ -73,6 +74,7 @@ class ReferenceService:
                 if room_id is not None and repository.room(self.database, room_id) is None:
                     raise ReferenceError("宿舍不存在。", "NOT_FOUND", 404)
                 saved_id = repository.save_room(self.database, room_id, building, number, enabled)
+                record(self.database, self.actor["id"], "ROOM_SAVE", "room", saved_id)
             return {
                 "code": "OK",
                 "message": "宿舍已保存。",
@@ -94,6 +96,7 @@ class ReferenceService:
                 ):
                     raise ReferenceError("故障类别不存在。", "NOT_FOUND", 404)
                 saved_id = repository.save_category(self.database, category_id, name, enabled)
+                record(self.database, self.actor["id"], "CATEGORY_SAVE", "category", saved_id)
             return {
                 "code": "OK",
                 "message": "故障类别已保存。",
@@ -119,6 +122,7 @@ class ReferenceService:
                     "工人仍有维修中或待确认工单，不能移除对应服务类别。", "CONFLICT", 409
                 )
             repository.replace_worker_categories(self.database, worker_id, category_ids)
+            record(self.database, self.actor["id"], "WORKER_SCOPE", "account", worker_id)
         return {
             "code": "OK",
             "message": "工人服务类别已保存。",
@@ -136,6 +140,7 @@ class ReferenceService:
             if room is None or (not room["enabled"] and student["room_id"] != room_id):
                 raise ReferenceError("不能关联不存在或已停用的宿舍。")
             repository.assign_room(self.database, student_id, room_id)
+            record(self.database, self.actor["id"], "STUDENT_ROOM", "account", student_id)
         return {
             "code": "OK",
             "message": "学生宿舍已保存。",

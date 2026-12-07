@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}账号维护 · 云园申{% endblock %}
+{% block content %}
+<h1>{{ '编辑账号' if target else '新增账号' }}</h1>
+{% if error %}<p class="flash flash-error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="data-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label for="login_name">账号</label><input id="login_name" name="login_name" maxlength="50" value="{{ form.get('login_name','') }}" required>
+<label for="name">姓名</label><input id="name" name="name" maxlength="50" value="{{ form.get('name','') }}" required>
+{% if target %}<label>身份</label><p class="field-value">{{ roles[target.role] }}</p><input type="hidden" name="role" value="{{ target.role }}">
+{% else %}<label for="role">身份</label><select id="role" name="role" required>{% for key,label in roles.items() %}<option value="{{ key }}" {% if form.get('role') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<label for="password">初始密码</label><input id="password" name="password" type="password" maxlength="128" autocomplete="new-password" required>{% endif %}
+<label for="room_id">学生宿舍（学生必选，其他身份不选）</label><select id="room_id" name="room_id"><option value="">不关联</option>{% for room in rooms %}<option value="{{ room.id }}" {% if room.id|string == form.get('room_id')|string %}selected{% endif %}>{{ room.building_code }} / {{ room.room_no }}{% if not room.enabled %}（已停用）{% endif %}</option>{% endfor %}</select>
+<div class="form-actions"><button class="button action-primary" type="submit">保存账号</button><a href="{{ url_for('accounts.index') }}">取消</a></div>
+</form>
+{% endblock %}

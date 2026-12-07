@@ -96,3 +96,6 @@ textarea:focus-visible { outline: 2px solid #37775e; outline-offset: 3px; }
 .filter-form input, .filter-form select { min-width: 0; max-width: 150px; padding: 8px; border: 1px solid var(--line); background: white; border-radius: 0; }
 .filter-form input[type="number"] { width: 70px; }
 .section-title { margin-top: 28px; }
+
+.row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.row-actions .button { border-color: var(--line); padding: 5px 10px; background: white; color: var(--green); }

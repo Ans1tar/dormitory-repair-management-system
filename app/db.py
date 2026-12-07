@@ -74,6 +74,21 @@ CREATE TABLE IF NOT EXISTS ticket_event (
     action TEXT NOT NULL CHECK (action IN ('CREATE', 'CLAIM', 'COMPLETE', 'CONFIRM')),
     occurred_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS auth_session (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES app_user(id),
+    expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_session_user ON auth_session(user_id);
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_id INTEGER NOT NULL REFERENCES app_user(id),
+    action TEXT NOT NULL,
+    object_type TEXT NOT NULL,
+    object_id INTEGER NOT NULL,
+    result TEXT NOT NULL,
+    occurred_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_ticket_student ON repair_ticket(student_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_ticket_worker ON repair_ticket(worker_id, status);
 CREATE INDEX IF NOT EXISTS idx_ticket_pool ON repair_ticket(status, category_id, created_at);
@@ -106,11 +121,16 @@ def init_db() -> None:
     has_tickets = database.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'repair_ticket'"
     ).fetchone()
+    has_sessions = database.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'auth_session'"
+    ).fetchone()
     upgrade = (
         "m2"
         if columns and "room_id" not in columns
         else "m3"
         if columns and not has_tickets
+        else "accounts"
+        if columns and not has_sessions
         else None
     )
     if upgrade:
