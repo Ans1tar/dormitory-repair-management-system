@@ -7,7 +7,7 @@
 
 `master` 为默认交付分支，`dev` 为集成分支，`feature/ans1tar` 和 `feature/ans2tar` 分别用于两位维护者的功能开发。原 `main` 分支保留历史版本。
 
-功能通过 Pull Request 合入 `dev`，经另一位维护者审查、自动检查和联调后，再通过 Pull Request 合入 `master`。每完成一个可验证的小任务提交一次代码，并同步相关 README 内容；工作结束前推送已验证的提交。分工、提交和冲突处理规则见 [团队协作规范](CONTRIBUTING.md)。
+功能通过 Pull Request 合入 `dev`，经另一位维护者审查、自动检查和联调后，再通过 Pull Request 合入 `master`；合并采用 merge commit 保留分支历史。每完成一个可验证的小任务提交一次代码，并同步相关 README 内容；工作结束前推送已验证的提交。分工、提交和冲突处理规则见 [团队协作规范](CONTRIBUTING.md)。
 
 ## 当前版本
 
