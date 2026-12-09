@@ -137,6 +137,7 @@ v1.0.0 验证结果：97 项自动化测试通过，覆盖率 94.9%；Python 编
 
 ## 技术文档
 
+- [团队协作规范](CONTRIBUTING.md)
 - [M1 用户权限模块说明](docs/M1-user-permissions.md)
 - [账号管理与会话说明](docs/account-management.md)
 - [M2 基础资料模块说明](docs/M2-reference-data.md)
