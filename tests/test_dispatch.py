@@ -79,3 +79,42 @@ def test_photo_and_assignment(configured, client, submit):
     assert client.get(url + "/photo").status_code == 200
     with configured.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM ticket_photo").fetchone()[0] == 1
+
+
+def test_reassign_after_rework_and_rate(configured, client, submit, tmp_path):
+    from app.maintenance import backup_database, inspect_database, restore_database
+
+    login(submit)
+    url = "/tickets/1"
+    assert submit("/tickets/new", {**REPORT, "photo": image()}).status_code == 303
+
+    def post(action, v, **values):
+        assert submit(url + "/" + action, {"version": str(v), **values}).status_code == 303
+
+    login(submit, "admin001", "Admin@123")
+    html = client.get(url).get_data(as_text=True)
+    assert "驳回申请" in html and "派单" in html
+    post("assign", 0, worker_id="2")
+    login(submit, "worker001", "Worker@123")
+    post("completion", 1, note="第一轮处理")
+    login(submit)
+    post("rework", 2, reason="仍漏水")
+    login(submit, "admin001", "Admin@123")
+    post("assign", 3, worker_id="5", assignment_reason="换班")
+    login(submit, "worker001", "Worker@123")
+    assert client.get(url + "/photo").status_code == 404
+    login(submit, "worker002", "Worker@123")
+    assert client.get(url + "/photo").status_code == 200
+    post("completion", 4, note="第二轮处理")
+    login(submit)
+    post("confirm", 5)
+    post("rate", 6, stars="5", comment="维修满意")
+    html = client.get(url).get_data(as_text=True)
+    assert all(x in html for x in ("维修满意", "第一轮处理", "第二轮处理", "仍漏水", "换班"))
+    backup = backup_database(configured.config["DATABASE"])
+    restored = tmp_path / "restored.sqlite3"
+    restore_database(backup, restored)
+    counts = inspect_database(restored)["counts"]
+    assert (
+        counts["ticket_photo"] == counts["ticket_rating"] == 1 and counts["ticket_assignment"] == 2
+    )

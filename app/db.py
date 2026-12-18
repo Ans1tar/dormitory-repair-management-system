@@ -48,14 +48,14 @@ CREATE TABLE IF NOT EXISTS repair_ticket (
                               AND phone NOT GLOB '*[^0-9]*'),
     room_snapshot TEXT NOT NULL CHECK (length(room_snapshot) BETWEEN 1 AND 100),
     category_snapshot TEXT NOT NULL CHECK (length(category_snapshot) BETWEEN 1 AND 50),
-    status TEXT NOT NULL CHECK (status IN ('OPEN', 'IN_PROGRESS', 'PENDING_CONFIRM', 'COMPLETED')),
+    status TEXT NOT NULL CHECK (status IN ('OPEN', 'IN_PROGRESS', 'PENDING_CONFIRM', 'COMPLETED', 'WITHDRAWN', 'REJECTED')),
     version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),
     request_key TEXT NOT NULL CHECK (length(request_key) BETWEEN 1 AND 64),
     created_at TEXT NOT NULL,
     claimed_at TEXT,
     UNIQUE (student_id, request_key),
-    CHECK ((status = 'OPEN' AND worker_id IS NULL AND claimed_at IS NULL)
-        OR (status != 'OPEN' AND worker_id IS NOT NULL AND claimed_at IS NOT NULL)),
+    CHECK ((status IN ('OPEN','WITHDRAWN','REJECTED') AND worker_id IS NULL AND claimed_at IS NULL)
+        OR (status NOT IN ('OPEN','WITHDRAWN','REJECTED') AND worker_id IS NOT NULL AND claimed_at IS NOT NULL)),
     CHECK (claimed_at IS NULL OR claimed_at >= created_at)
 );
 CREATE TABLE IF NOT EXISTS completion_record (
@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS ticket_event (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ticket_id INTEGER NOT NULL REFERENCES repair_ticket(id),
     actor_id INTEGER NOT NULL REFERENCES app_user(id),
-    action TEXT NOT NULL CHECK (action IN ('CREATE', 'CLAIM', 'COMPLETE', 'CONFIRM')),
+    action TEXT NOT NULL CHECK (action IN ('CREATE', 'CLAIM', 'COMPLETE', 'CONFIRM', 'WITHDRAW', 'REWORK', 'REJECT')),
+    detail TEXT NOT NULL DEFAULT '',
     occurred_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS ticket_assignment (
@@ -134,6 +135,31 @@ def close_db(_error: BaseException | None = None) -> None:
         database.close()
 
 
+def migrate_workflow(database):
+    """Rebuild constrained tables together, retaining ids and dependent records."""
+    database.execute("PRAGMA foreign_keys = OFF")
+    try:
+        with database:
+            database.execute("BEGIN IMMEDIATE")
+            for table in ("repair_ticket", "ticket_event"):
+                prefix = f"CREATE TABLE IF NOT EXISTS {table} ("
+                definition = SCHEMA.split(prefix, 1)[1].split(";", 1)[0]
+                database.execute(f"CREATE TABLE new_{table} (" + definition)
+                names = ",".join(
+                    row["name"] for row in database.execute(f"PRAGMA table_info({table})")
+                )
+                database.execute(f"INSERT INTO new_{table} ({names}) SELECT {names} FROM {table}")
+                database.execute(f"DROP TABLE {table}")
+                database.execute(f"ALTER TABLE new_{table} RENAME TO {table}")
+            database.execute("""UPDATE ticket_event SET detail=COALESCE(
+                (SELECT note FROM completion_record WHERE ticket_id=ticket_event.ticket_id),'')
+                WHERE action='COMPLETE'""")
+            if database.execute("PRAGMA foreign_key_check").fetchone():
+                raise ValueError("工单升级外键检查失败，已回滚。")
+    finally:
+        database.execute("PRAGMA foreign_keys = ON")
+
+
 def init_db() -> None:
     """Apply additive module schemas and back up existing databases before upgrading."""
     database = get_db()
@@ -144,6 +170,9 @@ def init_db() -> None:
     has_sessions = database.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'auth_session'"
     ).fetchone()
+    legacy_workflow = has_tickets and not any(
+        row["name"] == "detail" for row in database.execute("PRAGMA table_info(ticket_event)")
+    )
     upgrade = (
         "m2"
         if columns and "room_id" not in columns
@@ -151,6 +180,8 @@ def init_db() -> None:
         if columns and not has_tickets
         else "accounts"
         if columns and not has_sessions
+        else "workflow"
+        if legacy_workflow
         else None
     )
     if upgrade:
@@ -159,6 +190,8 @@ def init_db() -> None:
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
         with closing(sqlite3.connect(backup_dir / f"before-{upgrade}-{stamp}.sqlite3")) as backup:
             database.backup(backup)
+    if legacy_workflow:
+        migrate_workflow(database)
     database.executescript(SCHEMA)
     if columns and "room_id" not in columns:
         database.execute("ALTER TABLE app_user ADD COLUMN room_id INTEGER REFERENCES dorm_room(id)")

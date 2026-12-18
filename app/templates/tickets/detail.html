@@ -45,11 +45,22 @@
     </form>
   {% endif %}
   {% include "tickets/dispatch.html" %}
+
+  {% if ticket.decision %}
+    {% set label = action_labels[ticket.decision|upper] %}
+    <form class="data-form" method="post" action="{{ url_for('tickets.' ~ ticket.decision, ticket_id=ticket.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="{{ ticket.version }}">
+      <label for="reason">{{ label }}原因（{{ '选填' if ticket.decision == 'withdraw' else '必填' }}，最多 500 字）</label>
+      <textarea id="reason" name="reason" rows="2" maxlength="500" {% if ticket.decision != 'withdraw' %}required{% endif %}>{{ request.form.get('reason','') }}</textarea>
+      <div class="form-actions"><button class="button" type="submit">{{ label }}</button></div>
+    </form>
+  {% endif %}
   {% if ticket.history %}
     <h2 class="section-title">处理历史</h2>
     <div class="table-scroll"><table class="module-table">
-      <thead><tr><th scope="col">时间</th><th scope="col">操作</th><th scope="col">操作者</th><th scope="col">身份</th></tr></thead>
-      <tbody>{% for event in ticket.history %}<tr><td>{{ event.occurred_at|beijing_time }}</td><td>{{ action_labels[event.action] }}</td><td>{{ event.actor_name }}</td><td>{{ role_labels[event.actor_role] }}</td></tr>{% endfor %}</tbody>
+      <thead><tr><th scope="col">时间</th><th scope="col">操作</th><th scope="col">操作者</th><th scope="col">身份</th><th scope="col">说明</th></tr></thead>
+      <tbody>{% for event in ticket.history %}<tr><td>{{ event.occurred_at|beijing_time }}</td><td>{{ action_labels[event.action] }}</td><td>{{ event.actor_name }}</td><td>{{ role_labels[event.actor_role] }}</td><td class="multiline">{{ event.detail or '—' }}</td></tr>{% endfor %}</tbody>
     </table></div>
   {% endif %}
 {% endblock %}

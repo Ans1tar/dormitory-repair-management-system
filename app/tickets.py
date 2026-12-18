@@ -1,4 +1,4 @@
-"""HTML entry points for the four M3 workflow actions."""
+"""HTML entry points for the M3 workflow actions."""
 
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -40,6 +40,9 @@ def ticket_template_helpers():
             "CLAIM": "接取工单",
             "COMPLETE": "提交完工记录",
             "CONFIRM": "确认工单完成",
+            "WITHDRAW": "撤回工单",
+            "REJECT": "驳回申请",
+            "REWORK": "申请返修",
         },
         "role_labels": {"STUDENT": "学生", "WORKER": "工人", "ADMIN": "管理员"},
     }
@@ -126,6 +129,9 @@ def run_action(ticket_id: int, action: str):
             result = service.rate(
                 ticket_id, version, form_integer("stars"), request.form.get("comment", "")
             )
+
+        elif action in ("withdraw", "reject", "rework"):
+            result = service.decide(ticket_id, version, action, request.form.get("reason", ""))
         elif action == "claim":
             result = service.claim_ticket(ticket_id, version)
         elif action == "complete":
@@ -175,6 +181,21 @@ def photo(ticket_id):
     if not ticket.get("has_photo"):
         abort(404, description="无法访问该工单。")
     return Response(ticket_repository.photo(get_db(), ticket_id), mimetype="image/jpeg")
+
+
+@bp.post("/<int:ticket_id>/withdraw")
+def withdraw(ticket_id):
+    return run_action(ticket_id, "withdraw")
+
+
+@bp.post("/<int:ticket_id>/reject")
+def reject(ticket_id):
+    return run_action(ticket_id, "reject")
+
+
+@bp.post("/<int:ticket_id>/rework")
+def rework(ticket_id):
+    return run_action(ticket_id, "rework")
 
 
 @bp.errorhandler(TicketError)

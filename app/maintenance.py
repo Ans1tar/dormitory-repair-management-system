@@ -78,7 +78,7 @@ def inspect_database(path: Path) -> dict:
         invalid = database.execute("""SELECT COUNT(*) FROM repair_ticket t
           LEFT JOIN completion_record c ON c.ticket_id = t.id
           LEFT JOIN confirmation_record f ON f.ticket_id = t.id
-          WHERE (t.status IN ('OPEN', 'IN_PROGRESS') AND (c.ticket_id IS NOT NULL OR f.ticket_id IS NOT NULL))
+          WHERE (t.status IN ('OPEN', 'IN_PROGRESS','WITHDRAWN','REJECTED') AND (c.ticket_id IS NOT NULL OR f.ticket_id IS NOT NULL))
              OR (t.status = 'PENDING_CONFIRM' AND (c.ticket_id IS NULL OR f.ticket_id IS NOT NULL))
              OR (t.status = 'COMPLETED' AND (c.ticket_id IS NULL OR f.ticket_id IS NULL))""").fetchone()[
             0

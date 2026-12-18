@@ -14,6 +14,8 @@ STATUS_LABELS = {
     "IN_PROGRESS": "维修中",
     "PENDING_CONFIRM": "待确认",
     "COMPLETED": "已完成",
+    "WITHDRAWN": "已撤回",
+    "REJECTED": "已驳回",
 }
 
 
@@ -185,9 +187,9 @@ class TicketService:
                 raise TicketError(
                     "仅维修中的本人工单可提交完工记录，请刷新后重试。", "CONFLICT", 409
                 )
-            time = timestamp(row["claimed_at"])
+            time = self.event_time(ticket_id)
             repository.save_completion(self.database, ticket_id, note, time)
-            repository.event(self.database, ticket_id, actor["id"], "COMPLETE", time)
+            repository.event(self.database, ticket_id, actor["id"], "COMPLETE", time, note)
             result = self._result(ticket_id, "完工记录已提交，等待学生确认。")
         return result
 
@@ -211,12 +213,14 @@ class TicketService:
             ):
                 raise TicketError("请选择其他启用且服务类别匹配的维修人员。")
             reason = text(reason, "派单原因", 1 if row["worker_id"] else 0, 500)
-            time = timestamp(row["claimed_at"] or row["created_at"])
-            self.database.execute(
+            time = self.event_time(ticket_id)
+            changed = self.database.execute(
                 """UPDATE repair_ticket SET worker_id=?,claimed_at=?,status='IN_PROGRESS',
-                version=version+1 WHERE id=? AND version=?""",
+                version=version+1 WHERE id=? AND version=? AND status IN ('OPEN','IN_PROGRESS')""",
                 (worker_id, time, ticket_id, version),
             )
+            if changed.rowcount != 1:
+                raise TicketError("工单已变化，请刷新。", "CONFLICT", 409)
             self.database.execute(
                 """INSERT INTO ticket_assignment
                 (ticket_id,admin_id,from_id,to_id,reason,assigned_at) VALUES(?,?,?,?,?,?)""",
@@ -244,6 +248,50 @@ class TicketService:
                 (ticket_id, stars, text(comment, "评价", 0, 500), when),
             )
             return self._result(ticket_id, "已提交评价。")
+
+    def event_time(self, ticket_id):
+        last = self.database.execute(
+            """SELECT MAX(t) FROM (
+            SELECT MAX(occurred_at) AS t FROM ticket_event WHERE ticket_id=?
+            UNION ALL SELECT MAX(assigned_at) FROM ticket_assignment WHERE ticket_id=?)""",
+            (ticket_id, ticket_id),
+        ).fetchone()[0]
+        return timestamp(last)
+
+    def decide(self, ticket_id: int, version: int, action: str, reason: str):
+        rules = {
+            "withdraw": ("STUDENT", "OPEN", "WITHDRAWN", "已撤回"),
+            "reject": ("ADMIN", "OPEN", "REJECTED", "已驳回"),
+            "rework": ("STUDENT", "PENDING_CONFIRM", "IN_PROGRESS", "已交回维修人员返修"),
+        }
+        role, source, target, message = rules[action]
+        with self._transaction():
+            actor = current_account(self.actor, role)
+            row = repository.ticket(self.database, integer(ticket_id, "工单编号"))
+            if not row or (role == "STUDENT" and row["student_id"] != actor["id"]):
+                unavailable()
+            reason = text(reason, "原因", 0 if action == "withdraw" else 1, 500)
+            changed = self.database.execute(
+                """UPDATE repair_ticket SET status=?,version=version+1
+                WHERE id=? AND status=? AND version=?""",
+                (target, ticket_id, source, integer(version, "工单版本", 0)),
+            )
+            if not changed.rowcount:
+                raise TicketError("当前状态不允许此操作，请刷新。", "CONFLICT", 409)
+            if action == "rework":
+                # The prior note and timestamp remain in the COMPLETE event.
+                self.database.execute(
+                    "DELETE FROM completion_record WHERE ticket_id=?", (ticket_id,)
+                )
+            repository.event(
+                self.database,
+                ticket_id,
+                actor["id"],
+                action.upper(),
+                self.event_time(ticket_id),
+                reason,
+            )
+            return self._result(ticket_id, message)
 
     def confirm_ticket(self, ticket_id: int, version: int) -> dict:
         with self._transaction():
@@ -350,6 +398,15 @@ class TicketQueryService:
         if actor["role"] == "ADMIN" and row["status"] in ("OPEN", "IN_PROGRESS"):
             data["worker_id"] = row["worker_id"]
             data["workers"] = repository.candidates(self.database, row)
+
+        data["decision"] = None
+        if row["status"] == "OPEN":
+            if actor["role"] == "ADMIN":
+                data["decision"] = "reject"
+            elif owned:
+                data["decision"] = "withdraw"
+        elif data["can_confirm"]:
+            data["decision"] = "rework"
         if owned or actor["role"] == "ADMIN":
             data["assignments"] = repository.assignments(self.database, ticket_id)
             data["rating"] = repository.rating(self.database, ticket_id)
