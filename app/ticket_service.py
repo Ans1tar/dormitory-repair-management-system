@@ -88,7 +88,13 @@ class TicketService:
         return {"code": "OK", "message": message, "data": data}
 
     def create_report(
-        self, title: str, category_id: int, description: str, phone: str, request_key: str
+        self,
+        title: str,
+        category_id: int,
+        description: str,
+        phone: str,
+        request_key: str,
+        photo: bytes | None = None,
     ) -> dict:
         with self._transaction():
             actor = current_account(self.actor, "STUDENT")
@@ -101,6 +107,8 @@ class TicketService:
             category_id = integer(category_id, "故障类别")
             existing = repository.by_request_key(self.database, actor["id"], request_key)
             if existing:
+                if repository.photo(self.database, existing["id"]) != photo:
+                    raise TicketError("同一申请的图片不同，请重新打开申请页面。", "CONFLICT", 409)
                 if (
                     existing["title"],
                     existing["category_id"],
@@ -132,6 +140,8 @@ class TicketService:
                     "created_at": created,
                 },
             )
+            if photo:
+                self.database.execute("INSERT INTO ticket_photo VALUES (?,?)", (ticket_id, photo))
             repository.event(self.database, ticket_id, actor["id"], "CREATE", created)
             result = self._result(ticket_id, "维修申请已提交。")
         return result
@@ -180,6 +190,60 @@ class TicketService:
             repository.event(self.database, ticket_id, actor["id"], "COMPLETE", time)
             result = self._result(ticket_id, "完工记录已提交，等待学生确认。")
         return result
+
+    def assign(self, ticket_id: int, version: int, worker_id: int, reason: str):
+        with self._transaction():
+            admin = current_account(self.actor, "ADMIN")
+            row = repository.ticket(self.database, integer(ticket_id, "工单编号"))
+            if not row:
+                unavailable()
+            if row["status"] not in ("OPEN", "IN_PROGRESS") or row["version"] != integer(
+                version, "工单版本", 0
+            ):
+                raise TicketError("仅待接取或维修中的工单可派单或改派，请刷新。", "CONFLICT", 409)
+            worker = references.account(self.database, integer(worker_id, "维修人员"))
+            if (
+                not worker
+                or worker["role"] != "WORKER"
+                or not worker["enabled"]
+                or worker_id == row["worker_id"]
+                or not repository.matching_category(self.database, worker_id, row["category_id"])
+            ):
+                raise TicketError("请选择其他启用且服务类别匹配的维修人员。")
+            reason = text(reason, "派单原因", 1 if row["worker_id"] else 0, 500)
+            time = timestamp(row["claimed_at"] or row["created_at"])
+            self.database.execute(
+                """UPDATE repair_ticket SET worker_id=?,claimed_at=?,status='IN_PROGRESS',
+                version=version+1 WHERE id=? AND version=?""",
+                (worker_id, time, ticket_id, version),
+            )
+            self.database.execute(
+                """INSERT INTO ticket_assignment
+                (ticket_id,admin_id,from_id,to_id,reason,assigned_at) VALUES(?,?,?,?,?,?)""",
+                (ticket_id, admin["id"], row["worker_id"], worker_id, reason, time),
+            )
+            return self._result(ticket_id, "已更新工单负责人。")
+
+    def rate(self, ticket_id: int, version: int, stars: int, comment: str):
+        with self._transaction():
+            student = current_account(self.actor, "STUDENT")
+            row = repository.ticket(self.database, integer(ticket_id, "工单编号"))
+            if not row or row["student_id"] != student["id"]:
+                unavailable()
+            if (
+                row["status"] != "COMPLETED"
+                or row["version"] != integer(version, "工单版本", 0)
+                or repository.rating(self.database, ticket_id)
+            ):
+                raise TicketError("仅本人已完成的工单可评价一次。", "CONFLICT", 409)
+            if integer(stars, "评分") > 5:
+                raise TicketError("请选 1 至 5 星。")
+            when = timestamp(repository.confirmation(self.database, ticket_id)["confirmed_at"])
+            self.database.execute(
+                "INSERT INTO ticket_rating VALUES (?,?,?,?)",
+                (ticket_id, stars, text(comment, "评价", 0, 500), when),
+            )
+            return self._result(ticket_id, "已提交评价。")
 
     def confirm_ticket(self, ticket_id: int, version: int) -> dict:
         with self._transaction():
@@ -283,7 +347,20 @@ class TicketQueryService:
         data["can_confirm"] = (
             owned and actor["role"] == "STUDENT" and row["status"] == "PENDING_CONFIRM"
         )
+        if actor["role"] == "ADMIN" and row["status"] in ("OPEN", "IN_PROGRESS"):
+            data["worker_id"] = row["worker_id"]
+            data["workers"] = repository.candidates(self.database, row)
         if owned or actor["role"] == "ADMIN":
+            data["assignments"] = repository.assignments(self.database, ticket_id)
+            data["rating"] = repository.rating(self.database, ticket_id)
+            data["can_rate"] = (
+                actor["role"] == "STUDENT" and row["status"] == "COMPLETED" and not data["rating"]
+            )
+            data["has_photo"] = bool(
+                self.database.execute(
+                    "SELECT 1 FROM ticket_photo WHERE ticket_id=?", (ticket_id,)
+                ).fetchone()
+            )
             data.update(
                 {
                     "description": row["description"],

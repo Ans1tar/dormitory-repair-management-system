@@ -44,6 +44,12 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(accounts.bp)
     app.register_blueprint(reference.bp)
     app.register_blueprint(tickets.bp)
+
+    @app.before_request
+    def photo_limit():
+        if request.endpoint == "tickets.create" and request.method == "POST":
+            request.max_content_length = 2 * 1024 * 1024 + 65536
+
     app.before_request(protect_forms)
 
     @app.after_request

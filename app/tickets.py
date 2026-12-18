@@ -3,9 +3,11 @@
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
+from . import photos, ticket_repository
 from .auth import login_required
+from .db import get_db
 from .ticket_service import STATUS_LABELS, TicketError, TicketQueryService, TicketService
 
 bp = Blueprint("tickets", __name__, url_prefix="/tickets")
@@ -46,6 +48,8 @@ def ticket_template_helpers():
 def form_integer(name: str, minimum: int = 1) -> int:
     value = request.form.get(name, "")
     if not value.isascii() or not value.isdecimal() or len(value) > 18 or int(value) < minimum:
+        if name in ("worker_id", "stars"):
+            raise TicketError("请选择维修人员。" if name == "worker_id" else "请选择评分。")
         raise TicketError(
             "工单版本无效，请刷新页面。" if name == "version" else "请选择有效的故障类别。"
         )
@@ -92,6 +96,7 @@ def create():
                 form.get("description", ""),
                 form.get("phone", ""),
                 form.get("request_key", ""),
+                photos.normalize(request.files.get("photo")),
             )
             flash(result["message"], "success")
             return redirect(url_for("tickets.detail", ticket_id=result["data"]["id"]), code=303)
@@ -110,7 +115,18 @@ def detail(ticket_id: int):
 def run_action(ticket_id: int, action: str):
     try:
         service, version = TicketService(g.user), form_integer("version", 0)
-        if action == "claim":
+        if action == "assign":
+            result = service.assign(
+                ticket_id,
+                version,
+                form_integer("worker_id"),
+                request.form.get("assignment_reason", ""),
+            )
+        elif action == "rate":
+            result = service.rate(
+                ticket_id, version, form_integer("stars"), request.form.get("comment", "")
+            )
+        elif action == "claim":
             result = service.claim_ticket(ticket_id, version)
         elif action == "complete":
             result = service.submit_completion(ticket_id, version, request.form.get("note", ""))
@@ -141,6 +157,24 @@ def complete(ticket_id: int):
 @bp.post("/<int:ticket_id>/confirm")
 def confirm(ticket_id: int):
     return run_action(ticket_id, "confirm")
+
+
+@bp.post("/<int:ticket_id>/assign")
+def assign(ticket_id):
+    return run_action(ticket_id, "assign")
+
+
+@bp.post("/<int:ticket_id>/rate")
+def rate(ticket_id):
+    return run_action(ticket_id, "rate")
+
+
+@bp.get("/<int:ticket_id>/photo")
+def photo(ticket_id):
+    ticket = TicketQueryService(g.user).get_ticket(ticket_id)
+    if not ticket.get("has_photo"):
+        abort(404, description="无法访问该工单。")
+    return Response(ticket_repository.photo(get_db(), ticket_id), mimetype="image/jpeg")
 
 
 @bp.errorhandler(TicketError)

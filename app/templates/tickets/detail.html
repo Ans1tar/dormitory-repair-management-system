@@ -11,6 +11,7 @@
     <dt>申请时间</dt><dd>{{ ticket.created_at|beijing_time }}</dd>
     {% if 'description' in ticket %}
       <dt>故障描述</dt><dd class="multiline">{{ ticket.description }}</dd>
+      {% if ticket.has_photo %}<dt>故障图片</dt><dd><a href="{{ url_for('tickets.photo',ticket_id=ticket.id) }}" target="_blank" rel="noopener">查看图片</a></dd>{% endif %}
       <dt>申请人</dt><dd>{{ ticket.student_name }}</dd>
       <dt>联系电话</dt><dd>{{ ticket.phone }}</dd>
       <dt>维修人员</dt><dd>{{ ticket.worker_name or '未接取' }}</dd>
@@ -43,6 +44,7 @@
       <button class="button action-primary" type="submit">确认工单完成</button>
     </form>
   {% endif %}
+  {% include "tickets/dispatch.html" %}
   {% if ticket.history %}
     <h2 class="section-title">处理历史</h2>
     <div class="table-scroll"><table class="module-table">
