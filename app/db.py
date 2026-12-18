@@ -75,6 +75,26 @@ CREATE TABLE IF NOT EXISTS ticket_event (
     detail TEXT NOT NULL DEFAULT '',
     occurred_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ticket_assignment (
+    id INTEGER PRIMARY KEY,
+    ticket_id INTEGER NOT NULL REFERENCES repair_ticket(id),
+    admin_id INTEGER NOT NULL REFERENCES app_user(id),
+    from_id INTEGER REFERENCES app_user(id),
+    to_id INTEGER NOT NULL REFERENCES app_user(id),
+    reason TEXT NOT NULL,
+    assigned_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_assignment ON ticket_assignment(ticket_id,id);
+CREATE TABLE IF NOT EXISTS ticket_rating (
+    ticket_id INTEGER PRIMARY KEY REFERENCES repair_ticket(id),
+    stars INTEGER NOT NULL CHECK(stars BETWEEN 1 AND 5),
+    comment TEXT NOT NULL CHECK(length(comment)<=500),
+    rated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ticket_photo (
+    ticket_id INTEGER PRIMARY KEY REFERENCES repair_ticket(id),
+    image BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS auth_session (
     token_hash TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES app_user(id),

@@ -1,0 +1,43 @@
+{% if ticket.workers is defined %}
+  {% set action = '改派' if ticket.worker_id else '派单' %}
+  <h2 class="section-title">{{ action }}</h2>
+  {% if ticket.workers %}
+    <form method="post" action="{{ url_for('tickets.assign', ticket_id=ticket.id) }}" class="data-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="{{ ticket.version }}">
+      <label for="worker_id">维修人员</label>
+      <select id="worker_id" name="worker_id" required>
+        <option value="">请选择维修人员</option>
+        {% for w in ticket.workers %}<option value="{{ w.id }}" {% if request.form.get('worker_id') == w.id|string %}selected{% endif %}>{{ w.name }}（编号 {{ w.id }}）</option>{% endfor %}
+      </select>
+      <label for="assignment_reason">{{ action }}原因（{{ '必填' if ticket.worker_id else '选填' }}）</label>
+      <textarea id="assignment_reason" name="assignment_reason" rows="2" maxlength="500" {% if ticket.worker_id %}required{% endif %}>{{ request.form.get('assignment_reason','') }}</textarea>
+      <div class="form-actions"><button class="button action-primary">{{ action }}</button></div>
+    </form>
+  {% else %}<p>暂无其他匹配此类别的在岗工人。</p>{% endif %}
+{% endif %}
+{% if ticket.assignments %}
+  <h2 class="section-title">派单记录</h2>
+  {% for a in ticket.assignments %}
+    <p class="multiline">{{ a.assigned_at|beijing_time }}　{{ a.admin_name }} 将工单{% if a.former %}从 {{ a.former }} 改{% endif %}派给 {{ a.worker }}　{{ a.reason }}</p>
+  {% endfor %}
+{% endif %}
+{% if ticket.can_rate %}
+  <h2 class="section-title">维修评价</h2>
+  <form method="post" action="{{ url_for('tickets.rate', ticket_id=ticket.id) }}" class="data-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="version" value="{{ ticket.version }}">
+    <label for="stars">评分（提交后不可修改）</label>
+    <select id="stars" name="stars" required>
+      <option value="">请选择评分</option>
+      {% for i in range(5,0,-1) %}<option value="{{ i }}">{{ i }} 星</option>{% endfor %}
+    </select>
+    <label for="comment">评语（选填）</label>
+    <textarea id="comment" name="comment" rows="3" maxlength="500">{{ request.form.get('comment','') }}</textarea>
+    <div class="form-actions"><button class="button action-primary">提交评价</button></div>
+  </form>
+{% elif ticket.rating %}
+  <h2 class="section-title">维修评价 · {{ ticket.rating.stars }} 星</h2>
+  <p class="multiline">{{ ticket.rating.comment }}</p>
+  <p>{{ ticket.rating.rated_at|beijing_time }}</p>
+{% endif %}
