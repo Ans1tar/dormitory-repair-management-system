@@ -69,10 +69,16 @@ def inspect_database(path: Path) -> dict:
             table: database.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             for table in BUSINESS_TABLES
         }
+        tables = {
+            row[0] for row in database.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        for table in ("ticket_assignment", "ticket_rating", "ticket_photo"):
+            if table in tables:
+                counts[table] = database.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         invalid = database.execute("""SELECT COUNT(*) FROM repair_ticket t
           LEFT JOIN completion_record c ON c.ticket_id = t.id
           LEFT JOIN confirmation_record f ON f.ticket_id = t.id
-          WHERE (t.status IN ('OPEN', 'IN_PROGRESS') AND (c.ticket_id IS NOT NULL OR f.ticket_id IS NOT NULL))
+          WHERE (t.status IN ('OPEN', 'IN_PROGRESS','WITHDRAWN','REJECTED') AND (c.ticket_id IS NOT NULL OR f.ticket_id IS NOT NULL))
              OR (t.status = 'PENDING_CONFIRM' AND (c.ticket_id IS NULL OR f.ticket_id IS NOT NULL))
              OR (t.status = 'COMPLETED' AND (c.ticket_id IS NULL OR f.ticket_id IS NULL))""").fetchone()[
             0

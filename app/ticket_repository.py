@@ -81,10 +81,12 @@ def save_confirmation(database: Connection, ticket_id: int, time: str) -> None:
     )
 
 
-def event(database: Connection, ticket_id: int, actor_id: int, action: str, time: str) -> None:
+def event(
+    database: Connection, ticket_id: int, actor_id: int, action: str, time: str, detail: str = ""
+) -> None:
     database.execute(
-        "INSERT INTO ticket_event (ticket_id, actor_id, action, occurred_at) VALUES (?, ?, ?, ?)",
-        (ticket_id, actor_id, action, time),
+        "INSERT INTO ticket_event (ticket_id, actor_id, action, occurred_at,detail) VALUES (?, ?, ?, ?,?)",
+        (ticket_id, actor_id, action, time, detail),
     )
 
 
@@ -144,9 +146,39 @@ def history(database: Connection, ticket_id: int) -> list[dict]:
     return [
         dict(row)
         for row in database.execute(
-            """SELECT e.action, e.occurred_at, u.name AS actor_name, u.role AS actor_role
+            """SELECT e.action,e.detail, e.occurred_at, u.name AS actor_name, u.role AS actor_role
            FROM ticket_event e JOIN app_user u ON u.id = e.actor_id
            WHERE e.ticket_id = ? ORDER BY e.occurred_at, e.id""",
             (ticket_id,),
         )
     ]
+
+
+def photo(db, ticket_id):
+    row = db.execute("SELECT image FROM ticket_photo WHERE ticket_id=?", (ticket_id,)).fetchone()
+    return row[0] if row else None
+
+
+def rating(db, ticket_id):
+    row = db.execute("SELECT * FROM ticket_rating WHERE ticket_id=?", (ticket_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def candidates(db, ticket):
+    return db.execute(
+        """SELECT u.id,u.name FROM app_user u
+        JOIN worker_category w ON w.worker_id=u.id JOIN fault_category c ON w.category_id=c.id
+        WHERE u.role='WORKER' AND u.enabled=1 AND c.enabled=1 AND c.id=? AND u.id!=?
+        ORDER BY u.name,u.id""",
+        (ticket["category_id"], ticket["worker_id"] or 0),
+    ).fetchall()
+
+
+def assignments(db, ticket_id):
+    return db.execute(
+        """SELECT a.*,u.name AS admin_name,f.name AS former,w.name AS worker
+        FROM ticket_assignment a JOIN app_user u ON a.admin_id=u.id
+        LEFT JOIN app_user f ON a.from_id=f.id JOIN app_user w ON a.to_id=w.id
+        WHERE a.ticket_id=? ORDER BY a.id""",
+        (ticket_id,),
+    ).fetchall()
