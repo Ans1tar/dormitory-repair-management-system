@@ -10,7 +10,7 @@
 master                 已审查、验证、可演示的交付版本
 └── dev                 集成、联调和阶段验收
     ├── feature/ans1tar Ans1tar 当前任务
-    └── feature/ans2tar Ans2tar 当前任务
+    └── feature/ans2tar-dispatch Ans2tar 当前任务
 ```
 
 - `master` 是课程交付默认分支，要求可运行、测试通过；日常开发不直接提交到 `master`。
@@ -18,6 +18,8 @@ master                 已审查、验证、可演示的交付版本
 - 功能分支只能合入 `dev`；阶段集成与回归通过后，再将 `dev` 合入 `master`。
 - 合并使用 merge commit，保留功能分支与集成分支的完整历史。
 - `main` 保留从初始开发阶段产生的历史与旧指针；当前协作及交付分支为 `master`。
+
+原 feature/ans2tar 分支保留。Ans1tar 负责撤回、返修、驳回，Ans2tar 负责派单及改派、评价、报修图片。两个账号由同一操作者模拟，评审记录用于验证协作流程。
 
 ## 提交规范
 
@@ -38,7 +40,7 @@ master                 已审查、验证、可演示的交付版本
 ## 两账号演示步骤
 
 1. `Ans1tar` 从 `dev` 创建 `feature/ans1tar`，实现一个由双方确认的小任务、补测试、提交并发 PR。
-2. `Ans2tar` 接受仓库邀请，克隆仓库，从 `dev` 创建 `feature/ans2tar`，实现另一项不重叠任务并提交 PR。
+2. `Ans2tar` 接受仓库邀请，克隆仓库，从 `dev` 创建 `feature/ans2tar-dispatch`，实现另一项不重叠任务并提交 PR。
 3. 双方互相审查、修订并将两个 PR 合入 `dev`，运行集成测试后再将 `dev` 合入 `master`。
 4. 若共同修改同一处造成冲突，先分别检查两侧意图，保留双方有效行为，在开发分支解决后运行相关测试，并在 PR 描述记录冲突原因和验证结果。
 

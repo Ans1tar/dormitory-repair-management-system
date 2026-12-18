@@ -14,6 +14,8 @@ STATUS_LABELS = {
     "IN_PROGRESS": "维修中",
     "PENDING_CONFIRM": "待确认",
     "COMPLETED": "已完成",
+    "WITHDRAWN": "已撤回",
+    "REJECTED": "已驳回",
 }
 
 
@@ -175,11 +177,52 @@ class TicketService:
                 raise TicketError(
                     "仅维修中的本人工单可提交完工记录，请刷新后重试。", "CONFLICT", 409
                 )
-            time = timestamp(row["claimed_at"])
+            time = self.event_time(ticket_id)
             repository.save_completion(self.database, ticket_id, note, time)
-            repository.event(self.database, ticket_id, actor["id"], "COMPLETE", time)
+            repository.event(self.database, ticket_id, actor["id"], "COMPLETE", time, note)
             result = self._result(ticket_id, "完工记录已提交，等待学生确认。")
         return result
+
+    def event_time(self, ticket_id):
+        last = self.database.execute(
+            "SELECT MAX(occurred_at) FROM ticket_event WHERE ticket_id=?", (ticket_id,)
+        ).fetchone()[0]
+        return timestamp(last)
+
+    def decide(self, ticket_id: int, version: int, action: str, reason: str):
+        rules = {
+            "withdraw": ("STUDENT", "OPEN", "WITHDRAWN", "已撤回"),
+            "reject": ("ADMIN", "OPEN", "REJECTED", "已驳回"),
+            "rework": ("STUDENT", "PENDING_CONFIRM", "IN_PROGRESS", "已交回维修人员返修"),
+        }
+        role, source, target, message = rules[action]
+        with self._transaction():
+            actor = current_account(self.actor, role)
+            row = repository.ticket(self.database, integer(ticket_id, "工单编号"))
+            if not row or (role == "STUDENT" and row["student_id"] != actor["id"]):
+                unavailable()
+            reason = text(reason, "原因", 0 if action == "withdraw" else 1, 500)
+            changed = self.database.execute(
+                """UPDATE repair_ticket SET status=?,version=version+1
+                WHERE id=? AND status=? AND version=?""",
+                (target, ticket_id, source, integer(version, "工单版本", 0)),
+            )
+            if not changed.rowcount:
+                raise TicketError("当前状态不允许此操作，请刷新。", "CONFLICT", 409)
+            if action == "rework":
+                # The prior note and timestamp remain in the COMPLETE event.
+                self.database.execute(
+                    "DELETE FROM completion_record WHERE ticket_id=?", (ticket_id,)
+                )
+            repository.event(
+                self.database,
+                ticket_id,
+                actor["id"],
+                action.upper(),
+                self.event_time(ticket_id),
+                reason,
+            )
+            return self._result(ticket_id, message)
 
     def confirm_ticket(self, ticket_id: int, version: int) -> dict:
         with self._transaction():
@@ -283,6 +326,14 @@ class TicketQueryService:
         data["can_confirm"] = (
             owned and actor["role"] == "STUDENT" and row["status"] == "PENDING_CONFIRM"
         )
+        data["decision"] = None
+        if row["status"] == "OPEN":
+            if actor["role"] == "ADMIN":
+                data["decision"] = "reject"
+            elif owned:
+                data["decision"] = "withdraw"
+        elif data["can_confirm"]:
+            data["decision"] = "rework"
         if owned or actor["role"] == "ADMIN":
             data.update(
                 {
