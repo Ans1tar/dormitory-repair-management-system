@@ -3,6 +3,12 @@
 云园申是“云端校园报修申请管理平台”的缩写，是基于 Python、Flask 和 SQLite 的宿舍报修浏览器端应用。
 仓库名称为 `dormitory-repair-management-system`。
 
+## 协作开发
+
+`master` 为默认交付分支，`dev` 为集成分支，`feature/ans1tar` 和 `feature/ans2tar` 分别用于两位维护者的功能开发。原 `main` 分支保留历史版本。
+
+功能通过 Pull Request 合入 `dev`，经另一位维护者审查、自动检查和联调后，再通过 Pull Request 合入 `master`；合并采用 merge commit 保留分支历史。每完成一个可验证的小任务提交一次代码，并同步相关 README 内容；工作结束前推送已验证的提交。分工、提交和冲突处理规则见 [团队协作规范](CONTRIBUTING.md)。
+
 ## 当前版本
 
 `v1.0.0` · M1～M4首期功能及数据维护
@@ -131,6 +137,7 @@ v1.0.0 验证结果：97 项自动化测试通过，覆盖率 94.9%；Python 编
 
 ## 技术文档
 
+- [团队协作规范](CONTRIBUTING.md)
 - [M1 用户权限模块说明](docs/M1-user-permissions.md)
 - [账号管理与会话说明](docs/account-management.md)
 - [M2 基础资料模块说明](docs/M2-reference-data.md)
